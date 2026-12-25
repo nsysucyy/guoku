@@ -1,0 +1,16 @@
+{
+  "name": "guoku",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "國庫見底：台灣行政院長批公文的網頁遊戲",
+  "scripts": {
+    "test": "node --test tests/engine.test.mjs tests/content.test.mjs tests/balance.test.mjs",
+    "build": "node tools/build.mjs",
+    "play": "node tests/play.mjs"
+  },
+  "devDependencies": {
+    "@fontsource/lxgw-wenkai-tc": "^5.3.2",
+    "esbuild": "^0.28.2"
+  }
+}

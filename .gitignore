@@ -1,0 +1,4 @@
+node_modules/
+dist/
+tools/font-src/*.ttf
+tests/shots/
