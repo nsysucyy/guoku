@@ -23,6 +23,7 @@ fs.writeFileSync(out + '/index.html', html
 for (const f of fs.readdirSync(src('static'))) fs.copyFileSync(src('static/' + f), path.join(out, f));
 fs.copyFileSync(src('icon.svg'), out + '/icon.svg');
 fs.mkdirSync(path.join(root, 'dist-single'), { recursive: true });
-fs.writeFileSync(path.join(root, 'dist-single/index.html'), html.replace('<!--CSS-->', () => `<style>${single}</style>`).replace('<!--JS-->', () => `<script type="module">${js.replaceAll('</script', '<\\/script')}</script>`).replace(/<link rel="(icon|apple-touch-icon)"[^>]*>\n/g, ''));
+const about = '<meta name="claude:search" content="國庫見底：繁體中文的政治模擬遊戲。玩家當台灣行政院長，每季批四份公文蓋印章、湊立法院 57 票推案子，撐過十六季到大選。綠色辦公桌、公文夾、日曆和立法院席次圖。政府經營、抉擇卡牌、經濟策略遊戲。">';
+fs.writeFileSync(path.join(root, 'dist-single/index.html'), html.replace('</title>', () => '</title>\n' + about).replace(/<(link rel="canonical"|meta property="og:|meta name="twitter:)[^>]*>\n/g, '').replace('<!--CSS-->', () => `<style>${single}</style>`).replace('<!--JS-->', () => `<script type="module">${js.replaceAll('</script', '<\\/script')}</script>`).replace(/<link rel="(icon|apple-touch-icon)"[^>]*>\n/g, ''));
 const size = (f) => (fs.statSync(path.join(out, 'a', f)).size / 1024).toFixed(0) + ' KB';
 for (const f of fs.readdirSync(out + '/a')) console.log(f, size(f));
