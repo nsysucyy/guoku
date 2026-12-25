@@ -14,7 +14,7 @@ old=\$(readlink /opt/guoku/current || true)
 ln -sfn /opt/guoku/releases/$ver /opt/guoku/current
 install -m 644 /opt/guoku/current/guoku.service /etc/systemd/system/guoku.service
 systemctl daemon-reload; systemctl enable -q guoku; systemctl restart guoku
-for i in 1 2 3 4 5 6 7 8 9 10; do sleep 1; curl -fsS -m 3 http://127.0.0.1:8015/healthz >/dev/null 2>&1 && ok=1 && break; done
+for i in 1 2 3 4 5 6 7 8 9 10; do sleep 1; curl -fsS -m 3 http://192.168.8.200:8015/healthz >/dev/null 2>&1 && ok=1 && break; done
 if [ -z \"\${ok:-}\" ]; then
   journalctl -u guoku -n 20 --no-pager
   [ -n \"\$old\" ] && ln -sfn \"\$old\" /opt/guoku/current && systemctl restart guoku && echo '起不來，已換回上一版'

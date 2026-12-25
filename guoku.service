@@ -5,13 +5,13 @@ Wants=network-online.target
 
 [Service]
 ExecStart=/usr/bin/python3 /opt/guoku/current/server.py
-Environment=GUOKU_HOST=0.0.0.0 GUOKU_PORT=8015
+Environment=GUOKU_HOST=192.168.8.200 GUOKU_PORT=8015
 DynamicUser=yes
 Restart=always
 RestartSec=3
-# 只收路由器（Zoraxy）和本機；程式不需要連出去，也不需要寫檔案
+# 只收路由器（Zoraxy）和本機（自動重啟檢查是連 192.168.8.200）；程式不需要連出去，也不需要寫檔案
 IPAddressDeny=any
-IPAddressAllow=localhost 192.168.8.1
+IPAddressAllow=localhost 192.168.8.1 192.168.8.200
 ProtectSystem=strict
 ProtectHome=yes
 PrivateTmp=yes
