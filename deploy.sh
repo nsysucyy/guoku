@@ -4,9 +4,11 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 python3 tools/font.py --check
-npm test >/tmp/guoku-test.log 2>&1 || { grep -E '^not ok|error:' /tmp/guoku-test.log; echo '測試沒過，不部署'; exit 1; }
 node tools/build.mjs
-node tests/play.mjs
+# 兩組測試互不相干，同時跑
+node tests/play.mjs & play=$!
+npm test >/tmp/guoku-test.log 2>&1 || { grep -E '^not ok|error:' /tmp/guoku-test.log; wait $play || true; echo '測試沒過，不部署'; exit 1; }
+wait $play || { echo '瀏覽器試玩沒過，不部署'; exit 1; }
 ver="$(date +%Y%m%d-%H%M%S)"
 tar czf - dist server.py guoku.service | ssh nucroot "set -e
 mkdir -p /opt/guoku/releases/$ver && tar xzf - -C /opt/guoku/releases/$ver && chown -R root:root /opt/guoku/releases/$ver && chmod -R a+rX /opt/guoku
