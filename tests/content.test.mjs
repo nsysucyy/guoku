@@ -6,6 +6,7 @@ import { ENDINGS } from '../src/endings.js';
 import { NEWS } from '../src/news.js';
 import { columns, headline } from '../src/extra.js';
 import { hasPhoto } from '../src/photo.js';
+import { MESSES } from '../src/messes.js';
 import { STATS, RELS, DEALS } from '../src/engine.js';
 
 const KEYS = new Set([...Object.keys(STATS), ...RELS, 'dirt', 'tax', 'rate']);
@@ -48,13 +49,13 @@ test('法案、新聞、結局', () => {
 });
 
 test('沒有真實人名、政黨、民間公司，也沒有用到原作的東西', () => {
-  const all = JSON.stringify([DOCS, BILLS, ENDINGS, NEWS]);
+  const all = JSON.stringify([DOCS, BILLS, ENDINGS, NEWS, MESSES]);
   const ban = ['民進黨', '國民黨', '民眾黨', '時代力量', '親民黨', '新黨', '台聯', '基進', '藍綠', '藍營', '綠營', '白營', '賴清德', '蔡英文', '馬英九', '陳水扁', '李登輝', '柯文哲', '韓國瑜', '蘇貞昌', '卓榮泰', '朱立倫', '鄭麗文', '黃國昌', '侯友宜', '蔣萬安', '盧秀燕', '傅崐萁', '柯建銘', '台積電', '護國神山', '鴻海', '習近平', '川普', '臉書粉專「', 'Korzar', '科爾扎', 'Kvatograd', 'Menger'];
   for (const w of ban) assert.ok(!all.includes(w), w);
 });
 
 test('用台灣的說法，標點用全形', () => {
-  const all = [...DOCS.flatMap((d) => [d.title, d.body, ...d.opts.map((o) => o.say)]), ...BILLS.flatMap((b) => [b.desc, b.say]), ...ENDINGS.flatMap((e) => [e.text, e.tip, e.news, e.photo]), ...NEWS.map((n) => n.text)];
+  const all = [...DOCS.flatMap((d) => [d.title, d.body, ...d.opts.map((o) => o.say)]), ...BILLS.flatMap((b) => [b.desc, b.say]), ...ENDINGS.flatMap((e) => [e.text, e.tip, e.news, e.photo]), ...NEWS.map((n) => n.text), ...MESSES.flatMap((m) => [m.title, m.text]), ...ENDINGS.filter((e) => e.half).flatMap((e) => Object.values(e.half))];
   for (const s of all) {
     assert.ok(!/[視视]頻|質量|信息|軟件|網絡|屏幕|支持率|通過率/.test(s), s);
     assert.ok(!/[\u4e00-\u9fff][,;:!?]/.test(s), s);
@@ -63,7 +64,7 @@ test('用台灣的說法，標點用全形', () => {
 });
 
 test('號外圖片：每種結局都有照片，標題和報導排得下', () => {
-  for (const e of ENDINGS) {
+  for (const e of [...ENDINGS, ...ENDINGS.filter((x) => x.half).map((x) => ({ ...x, ...x.half }))]) {
     assert.ok(hasPhoto(e.id), e.id); assert.equal(e.cut.replace('|', ''), e.head, e.id); assert.ok(headline(e.cut).size >= 90, `${e.id} 標題太小`);
     const cols = columns('　' + e.news, 9); assert.ok(cols.length <= 8, `${e.id} 報導 ${cols.length} 行`); assert.ok([...cols.at(-1)].length >= 4, `${e.id} 最後一行只剩「${cols.at(-1)}」`);
     for (const c of cols) { assert.ok([...c].length <= 10, `${e.id} ${c}`); assert.ok(!/^[，。、」？！：；]/.test(c), `${e.id} 標點在行首：${c}`); assert.ok(!/「$/.test(c), `${e.id} 上引號在行尾：${c}`); }

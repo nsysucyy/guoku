@@ -64,7 +64,7 @@ await Promise.all([
   }),
   it('320px 小手機：玩完一局', async () => { const p = await open({ ...phone, viewport: { width: 320, height: 568 } }, { reducedMotion: 'reduce' }); await layoutOk(p, 'home'); await p.click('.go .btn'); await playThrough(p, 'small'); assert.deepEqual(p.errors, []); }),
   it('電腦：用鍵盤蓋章，玩完一局', async () => {
-    const p = await open({ viewport: { width: 1280, height: 860 } }, { reducedMotion: 'reduce' }); if (SHOTS) await p.screenshot({ path: root + 'tests/shots/desk-home.png' });
+    const p = await open({ viewport: { width: 1280, height: 860 } }, { reducedMotion: 'reduce' }); if (SHOTS) await p.screenshot({ path: root + 'tests/shots/desk-home.png', fullPage: true });
     await p.click('.go .btn'); await p.click('.dock .btn'); await p.keyboard.press('1'); await p.waitForSelector('.note'); await p.keyboard.press('Enter'); await p.waitForSelector('.stamp'); await playThrough(p, 'desk'); assert.deepEqual(p.errors, []);
   }),
   ...[['能分享檔案的手機', true, phone], ['不能分享檔案的瀏覽器', false, { ...phone, viewport: { width: 320, height: 568 } }]].map(([who, can, dev]) => it(`號外圖片：${who}`, async () => {
@@ -77,6 +77,22 @@ await Promise.all([
     else { const [d] = await Promise.all([p.waitForEvent('download'), p.click('text=下載圖片')]); assert.match(d.suggestedFilename(), /^國庫日報號外-.+\.png$/); assert.ok(fs.statSync(await d.path()).size > 1e5); }
     await p.click('dialog .close'); await p.waitForSelector('dialog', { state: 'detached' }); assert.deepEqual(p.errors, []);
   })),
+  it('今日急件：一天一次、跟四年那局分開、隔天換新的', async () => {
+    const ctx = await browser.newContext({ ...phone, reducedMotion: 'reduce' }); const at = (d) => ctx.addInitScript((t) => { Date.now = () => t; }, Date.parse(d + 'T09:00:00+08:00')); await at('2026-12-26');
+    const p = await ctx.newPage(); const err = []; p.on('console', (m) => m.type() === 'error' && err.push(m.text())); p.on('pageerror', (e) => err.push(String(e))); await p.goto(URL_);
+    await p.fill('#name', '小明'); await p.click('text=上任 >> nth=-1'); await p.click('.dock .btn'); await p.click('.stamp'); const main = await state(p); await p.click('.menu'); await p.click('dialog >> text=/回首頁/');
+    assert.match(await p.textContent('.rush'), /12\/26　第 2 號/); await layoutOk(p, 'home'); if (SHOTS) await p.screenshot({ path: root + 'tests/shots/daily-home.png', fullPage: true });
+    await p.click('text=接手'); assert.ok(await p.locator('.mess').isVisible()); await layoutOk(p, 'mess'); if (SHOTS) await p.screenshot({ path: root + 'tests/shots/daily-open.png', fullPage: true });
+    await p.click('.dock .btn'); await p.click('.stamp'); await p.click('.menu'); assert.equal(await p.locator('dialog >> text=/辭職/').count(), 0); await p.click('dialog >> text=/回首頁/');
+    assert.match(await p.textContent('.rush'), /你做到第 3 年春/); await p.click('text=繼續收拾'); await playThrough(p, 'daily', () => 0);
+    assert.match(await p.textContent('.lead'), /小明接手當了/); assert.equal(await p.locator('.rush .strip i').count(), 8); await layoutOk(p, 'daily-end'); if (SHOTS) await p.screenshot({ path: root + 'tests/shots/daily-end.png', fullPage: true });
+    await p.evaluate(() => { navigator.share = (d) => { window.said = d.text; return Promise.resolve(); }; }); await p.click('text=傳成績給朋友'); const said = await p.evaluate(() => window.said); assert.match(said, /國庫見底 今日急件 12\/26\n前任留下：.+\n我撐了 \d 季.*\n[🟩🟨🟥⬜]{8}\n民調/u); if (SHOTS) console.log(said);
+    await p.click('text=存成號外圖片'); await p.waitForSelector('.extra-box img'); if (SHOTS) await p.screenshot({ path: root + 'tests/shots/daily-extra.png' }); await p.click('dialog .close');
+    await p.click('text=回首頁'); assert.match(await p.textContent('.rush'), /你撐了 \d 季/); assert.equal(await p.locator('text=接手').count(), 0); await p.reload(); assert.equal(await p.locator('text=接手').count(), 0); if (SHOTS) await p.screenshot({ path: root + 'tests/shots/daily-done.png', fullPage: true });
+    assert.deepEqual(await state(p), main, '四年那一局不能被動到'); await p.click('text=我的紀錄'); assert.equal(await p.locator('.days li').count(), 1); await layoutOk(p, 'days'); if (SHOTS) await p.screenshot({ path: root + 'tests/shots/daily-days.png' });
+    await at('2026-12-27'); await p.reload(); assert.match(await p.textContent('.rush'), /12\/27　第 3 號/); await p.click('text=接手'); await p.click('.dock .btn'); await p.click('.stamp');
+    await at('2026-12-28'); await p.reload(); assert.match(await p.textContent('.rush'), /這件是 12\/27 的/); await layoutOk(p, 'late'); await p.click('text=改接今天的'); assert.ok(await p.locator('.mess').isVisible()); await p.reload(); assert.match(await p.textContent('.rush'), /12\/28　第 4 號/); assert.deepEqual(err, []);
+  }),
   it('印章連點兩下只算一次', async () => {
     const p = await open(phone); await p.click('.go .btn'); await p.click('.dock .btn');
     await p.evaluate(() => { const b = document.querySelectorAll('.stamp'); b[0].click(); b[0].click(); b[1].click(); }); const g = await state(p); assert.equal(g.log.length, 1); assert.equal(await p.locator('.mark').count(), 1);
@@ -87,7 +103,7 @@ await Promise.all([
     await p.click('.stamp'); const b = await state(p); await p.reload(); await p.click('text=/繼續/'); assert.ok(await p.locator('.note').isVisible()); assert.deepEqual(await state(p), b);
   }),
   it('存檔壞掉不會當機', async () => {
-    for (const bad of ['{', 'null', '{"v":1,"q":3}', '{"v":0}', '[]']) { const p = await open(phone); await p.evaluate((x) => { localStorage.setItem('guoku_game', x); localStorage.setItem('guoku_ends', x); localStorage.setItem('guoku_opts', x); }, bad); await p.reload(); assert.ok(await p.locator('.go .btn').first().isVisible()); await p.click('.go .btn'); assert.ok(await p.locator('.calendar').isVisible()); assert.deepEqual(p.errors, []); await p.context().close(); }
+    for (const bad of ['{', 'null', '{"v":1,"q":3}', '{"v":0}', '[]']) { const p = await open(phone); await p.evaluate((x) => { localStorage.setItem('guoku_game', x); localStorage.setItem('guoku_ends', x); localStorage.setItem('guoku_opts', x); localStorage.setItem('guoku_daily', x); localStorage.setItem('guoku_days', x); }, bad); await p.reload(); assert.ok(await p.locator('.go .btn').first().isVisible()); await p.click('.go .btn'); assert.ok(await p.locator('.calendar').isVisible()); assert.deepEqual(p.errors, []); await p.context().close(); }
   }),
   it('不能用儲存空間（無痕）時也能玩', async () => {
     const ctx = await browser.newContext(phone); await ctx.addInitScript(() => { Object.defineProperty(window, 'localStorage', { get() { throw new Error('不給用'); } }); }); const p = await ctx.newPage(); const err = []; p.on('pageerror', (e) => err.push(String(e)));

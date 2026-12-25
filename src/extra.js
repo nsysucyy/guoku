@@ -32,7 +32,7 @@ const text = (c, s, x, y, font, color = INK, align = 'left') => { c.font = font;
 function fit(c, s, max, size, make) { c.font = make(size); while (size > 20 && c.measureText(s).width > max) c.font = make(--size); return make(size); }
 const rule = (c, x, y, w, h = 3, color = INK) => { c.fillStyle = color; c.fillRect(x, y, w, h); };
 
-// d：{ end, date, lead, rows: [{ name, from, to, good }] }，good 是 true／false／undefined（沒變）
+// d：{ end, date, right, lead, rows: [{ name, from, to, good }] }，good 是 true／false／undefined（沒變）
 export async function drawExtra(d) {
   try { await Promise.all([document.fonts.load('700 100px Kai', '國'), document.fonts.load('400 34px Kai', '國')]); } catch { /* 沒有這個字型就用手機自己的楷體 */ }
   const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const c = cv.getContext('2d');
@@ -56,7 +56,7 @@ export async function drawExtra(d) {
 
   // 中線：日期
   const fy = top + band + 22; rule(c, L, fy, R - L, 5); rule(c, L, fy + 50, R - L, 1.5);
-  text(c, d.date, L, fy + 37, `700 27px ${UI}`); text(c, '免費贈閱', R, fy + 37, `400 27px ${UI}`, INK, 'right');
+  text(c, d.date, L, fy + 37, `700 27px ${UI}`); text(c, d.right || '免費贈閱', R, fy + 37, `400 27px ${UI}`, INK, 'right');
 
   // 報導
   const by = fy + 74, size = 39, pitch = 41, per = 9, gap = 58; const cols = columns('　' + d.end.news, per);

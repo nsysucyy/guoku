@@ -1,5 +1,6 @@
-// 試玩機器人：用來看遊戲會不會太難或太簡單。node tools/bots.mjs [局數]
+// 試玩機器人：用來看遊戲會不會太難或太簡單。node tools/bots.mjs [局數] [daily]
 import * as E from '../src/engine.js';
+import { MESSES } from '../src/messes.js';
 
 function rng(seed) { let s = seed >>> 0; return () => ((s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296); }
 // 照常識估一下：這個改變對現在的情況是好是壞
@@ -72,8 +73,8 @@ const wreck = (key) => {
 };
 BOTS.wreckCpi = wreck('cpi'); BOTS.wreckJobs = wreck('jobs'); BOTS.wreckFx = wreck('fx');
 
-export function run(name, seed) {
-  const bot = BOTS[name]; const r = rng(seed * 7919 + 13); const g = E.newGame(seed);
+export function run(name, seed, mess = null) {
+  const bot = BOTS[name]; const r = rng(seed * 7919 + 13); const g = E.newGame(seed, mess);
   let guard = 0;
   while (!g.end && guard++ < 500) {
     if (g.phase === 'docs') {
@@ -91,10 +92,10 @@ export function run(name, seed) {
   if (!g.end) throw new Error('沒有結束 ' + name + seed);
   return g;
 }
-export function stats(name, n) {
+export function stats(name, n, mess = null) {
   const ends = {}; let done = 0, win = 0, q = 0; const sum = { fund: 0, mood: 0, cpi: 0, jobs: 0, fx: 0 };
   for (let i = 1; i <= n; i++) {
-    const g = run(name, i * 101);
+    const g = run(name, i * 101, mess);
     ends[g.end.id] = (ends[g.end.id] || 0) + 1;
     if (E.endingById(g.end.id).good) { done++; for (const k in sum) sum[k] += g.s[k]; }
     if (['reelect', 'miracle'].includes(g.end.id)) win++;
@@ -104,6 +105,9 @@ export function stats(name, n) {
   return { done: done / n, win: win / n, avgQ: +(q / n).toFixed(1), ends, finished: sum };
 }
 if (process.argv[1]?.endsWith('bots.mjs')) {
-  const n = +process.argv[2] || 1000;
-  for (const name of Object.keys(BOTS)) console.log(name.padEnd(7), JSON.stringify(stats(name, n)));
+  const n = +process.argv.find((x) => +x > 0) || 1000;
+  if (process.argv.includes('daily')) { // 今日急件：每種爛攤子做滿兩年的比例
+    console.log('爛攤子   ', ['yes', 'no', 'random', 'casual', 'sense'].map((x) => x.padStart(7)).join(''), '   認真玩平均做幾季、贏大選、結局');
+    for (const m of MESSES) { const a = ['yes', 'no', 'random', 'casual', 'sense'].map((x) => stats(x, n, m)); const s = a[4]; console.log(m.id.padEnd(9), a.map((x) => `${Math.round(x.done * 100)}%`.padStart(7)).join(''), '  ', (s.avgQ - E.HALF + 1).toFixed(1), `${Math.round(s.win * 100)}%`, JSON.stringify(s.ends)); }
+  } else for (const name of Object.keys(BOTS)) console.log(name.padEnd(7), JSON.stringify(stats(name, n)));
 }

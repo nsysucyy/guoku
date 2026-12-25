@@ -32,6 +32,8 @@ export const docById = (id) => DOC.get(id);
 export const billById = (id) => BILL.get(id);
 export const newsById = (id) => NEWS.find((n) => n.id === id);
 export const endingById = (id) => ENDINGS.find((e) => e.id === id);
+export const endingOf = (g) => { const e = endingById(g.end.id); return g.from > 1 ? { ...e, ...e.half } : e; }; // 只做兩年的，有些話不一樣
+export const served = (g) => g.end.q - (g.from || 1) + 1; // 做了幾季
 
 const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
 export function snap(key, x) {
@@ -43,29 +45,35 @@ const seasonOf = (q) => (q - 1) % 4; // 0 春 1 夏 2 秋 3 冬
 export const yearOf = (q) => Math.floor((q - 1) / 4) + 1;
 export const seasonName = (q) => SEASON[seasonOf(q)];
 
-function rand(g) { // mulberry32，狀態存在 g.rng
-  g.rng = (g.rng + 0x6d2b79f5) >>> 0;
-  let t = g.rng;
-  t = Math.imul(t ^ (t >>> 15), t | 1);
-  t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+// 籤：由「種子＋第幾季＋哪一件事」直接算出來，不是一條接一條的亂數。
+// 所以兩個人拿同一個種子，就算選得不一樣，後面抽到的公文還是大多相同（今日急件、以後的雙人版都靠這個）。
+export function hash(text, h = 0x811c9dc5) {
+  for (const ch of text) h = Math.imul(h ^ ch.codePointAt(0), 0x01000193) >>> 0;
+  h ^= h >>> 16; h = Math.imul(h, 0x85ebca6b); h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35); h ^= h >>> 16;
+  return h >>> 0;
 }
-function pick(g, items, weight = () => 1) {
-  const total = items.reduce((a, x) => a + weight(x), 0);
-  let r = rand(g) * total;
-  for (const x of items) { r -= weight(x); if (r < 0) return x; }
-  return items[items.length - 1];
+const roll = (g, tag) => (hash(`${g.seed}/${g.q}/${tag}`) + 0.5) / 4294967296;
+// 每個候選各抽一支籤，最小的中；weight 越大越容易小。跟照比重抽一個的機率一樣，但是少一個候選不會影響別人的籤
+function pick(g, tag, items, weight = () => 1) {
+  const lot = (x) => -Math.log(roll(g, `${tag}:${x.id}`)) / weight(x);
+  return items.map((x) => [lot(x), x]).reduce((a, b) => (b[0] < a[0] ? b : a))[1];
 }
 
-export function newGame(seed) {
+// mess：今日急件用，前任留下的爛攤子（src/messes.js）。從第 HALF 季接手，做剩下的兩年
+export const HALF = 9;
+export function newGame(seed, mess = null) {
+  const from = mess ? HALF : 1;
   const g = {
-    v: VERSION, seed: seed >>> 0, rng: seed >>> 0, q: 1, phase: 'docs',
-    s: { ...START }, rel: { own: 76, opp: 22, third: 45, ind: 50 },
-    rate: 2, tax: 0, dirt: 0, delays: 0,
-    flags: {}, queue: [], at: 0, last: null, later: [], recur: [],
+    v: VERSION, seed: seed >>> 0, from, q: from, phase: 'docs',
+    s: { ...START, ...mess?.s }, rel: { own: 76, opp: 22, third: 45, ind: 50, ...mess?.rel },
+    rate: mess?.rate ?? 2, tax: mess?.tax ?? 0, dirt: mess?.dirt ?? 0, delays: 0,
+    flags: {}, queue: [], at: 0, last: null,
+    later: (mess?.later || []).map((l) => ({ q: from + l.in, src: l.src, doc: l.doc })),
+    recur: (mess?.recur || []).map((r) => ({ src: r.src, fund: r.fund, left: r.q || 99 })),
     ledger: [], before: null, used: [], usedBills: [], seenNews: [], news: null, offer: [], banked: null,
     history: [], log: [], report: null, end: null,
   };
+  g.base = { ...g.s, votes: supportSeats(g) }; // 接手時的數字，成績單拿來比
   openQuarter(g);
   return g;
 }
@@ -126,9 +134,9 @@ function openQuarter(g) {
   for (const o of over) g.later.push({ q: g.q + 1, src: '', doc: o.id, mult: o.mult, back: o.back });
   // 外面的世界：第 2 季起，大約每兩季一次
   g.news = null;
-  if (g.q >= 2 && rand(g) < 0.55) {
+  if (g.q > (g.from || 1) && roll(g, 'news') < 0.55) {
     const pool = NEWS.filter((n) => !g.seenNews.includes(n.id) && (n.season === undefined || n.season === seasonOf(g.q)));
-    if (pool.length) { const n = pick(g, pool); g.news = n.id; g.seenNews.push(n.id); apply(g, n.fx, n.head); }
+    if (pool.length) { const n = pick(g, 'news', pool); g.news = n.id; g.seenNews.push(n.id); apply(g, n.fx, n.head); }
   }
   // 2. 固定會來的（例如選舉前）
   for (const d of DOCS) if (d.at === g.q && !g.used.includes(d.id) && ok(g, d) && g.queue.length < DOCS_PER_Q) g.queue.push({ id: d.id, mult: 1 });
@@ -140,7 +148,7 @@ function openQuarter(g) {
     const other = pool.filter((d) => !orgs.includes(d.org));
     if (other.length) pool = other;
     if (!pool.length) break;
-    const d = pick(g, pool, (x) => (x.w || 1) * (x.season !== undefined ? 2.5 : 1) * (x.when ? 2 : 1));
+    const d = pick(g, 'doc', pool, (x) => (x.w || 1) * (x.season !== undefined ? 2.5 : 1) * (x.when ? 2 : 1));
     g.queue.push({ id: d.id, mult: 1 });
   }
   for (const x of g.queue) if (!g.used.includes(x.id)) g.used.push(x.id);
@@ -174,7 +182,7 @@ export function answer(g, i) {
     if (!opt.fx) g.later.push({ q: g.q + 2, src: doc.title, doc: doc.id, mult: 1.3, back: true });
   }
   for (const l of [].concat(opt.later || [])) {
-    if (l.p !== undefined && rand(g) >= l.p) continue;
+    if (l.p !== undefined && roll(g, `later:${doc.id}:${i}:${l.say || l.doc}`) >= l.p) continue;
     g.later.push({ q: g.q + l.in, src: doc.title, fx: l.fx, say: l.say, doc: l.doc });
   }
   g.last = { i, label: opt.label, say: opt.say, moves: g.ledger.slice(mark) };
@@ -224,7 +232,7 @@ function drawBills(g) {
   for (const f of kinds) {
     let pool = BILLS.filter((b) => can(b) && f(b) && !out.includes(b.id));
     if (!pool.length) pool = BILLS.filter((b) => can(b) && !out.includes(b.id));
-    if (pool.length) out.push(pick(g, pool).id);
+    if (pool.length) out.push(pick(g, 'bill', pool).id);
   }
   return out;
 }
@@ -244,10 +252,10 @@ export function pushBill(g, id, deals = []) {
   }
   for (const d of deals) {
     apply(g, DEALS[d].fx, DEALS[d].name);
-    if (DEALS[d].owe) g.later.push({ q: g.q + 1 + Math.floor(rand(g) * 2), src: DEALS[d].name, doc: 'owe-third' });
+    if (DEALS[d].owe) g.later.push({ q: g.q + 1 + Math.floor(roll(g, 'owe') * 2), src: DEALS[d].name, doc: 'owe-third' });
   }
   const v = countVotes(g, bill, deals);
-  const wob = Math.floor(rand(g) * 5) - 2; // 臨場跑票 −2～+2
+  const wob = Math.floor(roll(g, 'floor:' + id) * 5) - 2; // 臨場跑票 −2～+2
   const p = wob < 0 ? 'own' : 'opp';
   v[p] = clamp(v[p] + wob, 0, SEATS[p]);
   v.total = RELS.reduce((a, x) => a + v[x], 0);
@@ -261,7 +269,7 @@ function afterBill(g, bill) {
   if (bill.set) g.flags[bill.set] = true;
   if (bill.recur) g.recur.push({ src: bill.title, fund: bill.recur.fund, left: bill.recur.q || 99 });
   for (const l of [].concat(bill.later || [])) {
-    if (l.p !== undefined && rand(g) >= l.p) continue;
+    if (l.p !== undefined && roll(g, `later:${bill.id}:${l.say || l.doc}`) >= l.p) continue;
     g.later.push({ q: g.q + l.in, src: bill.title, fx: l.fx, say: l.say, doc: l.doc });
   }
 }
@@ -341,7 +349,7 @@ export function closeQuarter(g) {
 }
 
 function localElection(g) {
-  const won = clamp(Math.round((g.s.mood - 20) * 0.32 + rand(g) * 3), 1, 20);
+  const won = clamp(Math.round((g.s.mood - 20) * 0.32 + roll(g, 'local') * 3), 1, 20);
   if (won >= 12) apply(g, { mood: 4, own: 12 }, '九合一選舉大勝');
   else if (won >= 8) apply(g, { own: 3 }, '');
   else apply(g, { mood: -4, own: -14 }, '九合一選舉大敗');
@@ -354,11 +362,11 @@ function checkEnd(g) {
   if (cpi >= LIMIT.cpi) return finish(g, 'inflation');
   if (jobs >= LIMIT.jobs) return finish(g, 'layoffs');
   if (fx >= LIMIT.fx) return finish(g, 'currency');
-  if (g.dirt >= 2 && rand(g) < g.dirt * 0.05) return finish(g, 'jail');
+  if (g.dirt >= 2 && roll(g, 'jail') < g.dirt * 0.05) return finish(g, 'jail');
   if (mood <= LIMIT.mood) return finish(g, 'fired');
   if (supportSeats(g) <= NOCONF) return finish(g, 'noconf');
   if (g.q >= QUARTERS) {
-    if (g.delays >= 10) return finish(g, 'delay');
+    if (g.delays >= (g.from > 1 ? 5 : 10)) return finish(g, 'delay');
     if (mood >= 55 && fund >= 1500 && cpi <= 3 && jobs <= 3.8) return finish(g, 'miracle');
     return finish(g, mood >= 50 ? 'reelect' : 'handover');
   }

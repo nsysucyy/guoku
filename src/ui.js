@@ -5,6 +5,7 @@ import * as S from './store.js';
 import { hemicycle, seatOrder } from './seats.js';
 import { line } from './chart.js';
 import { drawExtra } from './extra.js';
+import * as D from './daily.js';
 import { sound, stamp as thump, tick, gavel } from './sound.js';
 
 const app = document.getElementById('app');
@@ -104,32 +105,60 @@ function screen(cls, ...kids) {
   app.replaceChildren(statBar(), h('main.work', {}, h('div.stage', {}, kids), sideBoard()));
   scrollTo(0, 0);
 }
-const save = () => S.saveGame(g);
+const save = () => (g.day ? S.saveDaily(g) : S.saveGame(g));
+const baseOf = () => g.base || { ...E.START, votes: 56 }; // 接手時的數字
+const spanOf = (n) => `${Math.floor(n / 4) ? `${Math.floor(n / 4)} 年` : ''}${n % 4 ? ` ${n % 4} 季` : ''}`.trim();
+const resume = (x) => { g = x; ui.finalSeen = false; ui.pick = null; ui.deals = []; ui.opened = g.at > 0 || g.last ? g.q : 0; route(); };
 
 // ── 首頁 ──────────────────────────────
 function home() {
   const old = S.loadGame(); const ends = S.loadEnds(); const seen = ENDINGS.filter((e) => ends[e.id]).length;
   const name = h('input', { id: 'name', maxlength: 8, value: opts.name, placeholder: '你的名字', autocomplete: 'off', 'aria-label': '你的名字，可以不填' });
-  const start = () => { opts.name = name.value.trim(); S.saveOpts(opts); newRun(); };
-  app.className = 'home';
+  const keep = (fn) => () => { opts.name = name.value.trim(); S.saveOpts(opts); fn(); }; const start = keep(newRun);
+  const days = S.loadDays().length;
+  app.className = 'home'; app.dataset.day = D.today();
   app.replaceChildren(h('main.cover', {},
     h('div.folder.red', {}, h('div.folder-tab', {}, '最速件'),
       h('article.paper.order', {},
         h('h1', {}, '國庫見底'),
         h('p.sub', {}, '當四年台灣行政院長'),
         h('p.kai', {}, '茲派 ', name, ' 為行政院院長，即日上任。'),
-        h('p.kai', {}, '每季批四份公文，推一個案子，喬到立法院過半的 57 票。國庫不能空、物價不能飛、民調不能剩個位數。'),
+        old || seen || days ? null : h('p.kai', {}, '每季批四份公文，推一個案子，喬到立法院過半的 57 票。國庫不能空、物價不能飛、民調不能剩個位數。'), // 玩過的人不用再看一次，今日急件才看得到
         h('p.kai', {}, '四年後就是大選。'),
         h('div.seal', { 'aria-hidden': 'true' }, '總統', h('br'), '之印'))),
     h('div.go', {},
-      old && !old.end ? btn(`繼續（${when(old.q)}）`, () => { g = old; ui.opened = g.at > 0 || g.last ? g.q : 0; route(); }, 'primary') : null,
+      old && !old.end ? btn(`繼續（${when(old.q)}）`, keep(() => resume(old)), 'primary') : null,
       btn(old && !old.end ? '重新上任' : '上任', old && !old.end ? () => confirmBox('要重新開始嗎？', '這一局的進度會不見。', '重新上任', start) : start, old && !old.end ? '' : 'primary'),
       h('button.link', { type: 'button', on: { click: openEnds } }, `看過的結局 ${seen}／${ENDINGS.length}`)),
-    h('footer.foot', {}, h('p', {}, '一局約 20 分鐘。不用登入，進度存在這支裝置裡。'),
+    rushCard(keep, days),
+    h('footer.foot', {}, h('p', {}, '四年約 20 分鐘。不用登入，進度存在這支裝置裡。'),
       h('p', {}, '人物、政黨和劇情都是虛構的；數字為了好玩調整過，不是真的預測。'),
       h('p', {}, h('a', { href: 'https://onlte.com/' }, 'onlte.com')))));
   scrollTo(0, 0);
 }
+// ── 今日急件：每天一局，大家拿到一樣的 ─────────────
+function rushCard(keep, days) {
+  const date = D.today(); const x = S.loadDaily(); const now = x?.day.date === date; const late = x && !now && !x.end;
+  const day = late ? x.day.date : date; const m = D.messById(late || now ? x.day.mess : D.messOf(date).id);
+  const fresh = () => { g = D.newDaily(D.today()); ui.opened = 0; ui.finalSeen = false; ui.pick = null; ui.deals = []; save(); route(); };
+  const body = now && x.end ? [strip(D.squares(x)), h('p', {}, `你撐了 ${E.served(x)} 季，結局：${E.endingOf(x).name}。明天有新的一件。`), btn('看今天的號外', keep(() => resume(x)))]
+    : late ? [h('p', {}, `這件是 ${D.short(day)} 的，你做到${when(x.q)}。`), btn('把它做完', keep(() => resume(x)), 'primary'), btn('改接今天的', keep(fresh))]
+      : now ? [h('p', {}, `你做到${when(x.q)}，離大選 ${E.QUARTERS - x.q} 季。`), btn('繼續收拾', keep(() => resume(x)), 'primary')]
+        : [h('p', {}, '前任走了，剩下兩年換你收拾。今天每個人拿到的公文都一樣，看誰撐得久。一天一次，約 10 分鐘。'), btn('接手', keep(fresh), 'primary')];
+  return h('section.rush', { 'aria-label': '今日急件' }, h('div.rush-tab.kai', {}, '今日急件'),
+    h('div.rush-body', {}, h('div.rush-no', {}, h('span', {}, `${D.short(day)}　第 ${D.numberOf(day)} 號`), days ? h('button.link', { type: 'button', on: { click: openDays } }, '我的紀錄') : null), h('h2.kai', {}, m.title), body));
+}
+const SQ = { up: ['▲', '漲', '🟩'], flat: ['＝', '差不多', '🟨'], down: ['▼', '跌', '🟥'], none: ['', '沒做到', '⬜'] };
+const strip = (sq) => h('div.strip', { role: 'img', 'aria-label': `每一季的民調：${sq.map((x) => SQ[x]?.[1] ?? '').join('、')}` }, sq.map((x) => h('i', { class: 'q-' + x }, SQ[x]?.[0] ?? '')));
+function openDays() {
+  modal('今日急件的紀錄', h('ul.ends.days', {}, S.loadDays().map((r) => h('li.got', {}, h('b', {}, `${D.short(r.date)}　撐了 ${r.n} 季`), strip(r.sq), h('span', {}, `${E.endingById(r.id)?.name ?? ''}，民調 ${FMT.mood(r.mood)}`)))));
+}
+function dayText() {
+  const s = nowStats(); const n = E.served(g); const { date, mess } = g.day;
+  return `國庫見底 今日急件 ${D.short(date)}\n前任留下：${D.messById(mess).title}\n我撐了 ${n} 季${n >= 8 ? '（做滿）' : ''}，結局：${E.endingOf(g).name}\n${D.squares(g).map((x) => SQ[x][2]).join('')}\n民調 ${FMT.mood(s.mood)}、國庫 ${FMT.fund(s.fund)}`;
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden && app.className === 'home' && app.dataset.day !== D.today()) home(); }); // 隔天再打開，換成新的一件
+
 function newRun() {
   const seed = crypto.getRandomValues(new Uint32Array(1))[0];
   g = E.newGame(seed); ui.opened = 0; ui.finalSeen = false; ui.pick = null; ui.deals = []; save(); route();
@@ -142,6 +171,11 @@ function opening() {
   const n = g.news && E.newsById(g.news); const [yi, ji] = YIJI[g.q - 1];
   const go = () => { ui.opened = g.q; route(); };
   const items = [];
+  if (g.day && g.q === g.from) {
+    const m = D.messById(g.day.mess); const more = [...g.recur.map((r) => `${r.src}：每季 ${diff('fund', r.fund)}`), g.tax ? `減了稅：每季 ${diff('fund', g.tax * 70)}` : '', Math.abs(g.rate - 2) > 0.01 ? `央行利率 ${g.rate.toFixed(2)}%（平常 2%）` : '', g.dirt ? '有一件見不得光的事還沒爆' : ''].filter(Boolean);
+    items.push(h('li.mess', {}, h('b', {}, m.title), h('p', {}, m.text), more.length ? h('div.chips', {}, more.map((t) => h('span.chip.bad', {}, t))) : null));
+    items.push(h('li.brief', {}, h('b', {}, '你要做的事'), h('p', {}, '撐過八季，到大選那天。國庫不能空、民調不能剩個位數，票要湊到 57。上面六個數字，點一下就有說明。')));
+  }
   if (g.q === 1) items.push(h('li.brief', {}, h('b', {}, '三件事先知道'), h('p', {}, '一、印章下面會寫這個決定馬上造成什麼。有些後果，幾季以後才會來。'), h('p', {}, '二、三個黨都不過半。要推案子，得先湊票。'), h('p', {}, '三、上面六個數字，點一下就有說明。')));
   if (n) items.push(h('li', {}, h('b', {}, n.head), h('p', {}, n.text), h('div.chips', {}, chips(n.fx))));
   for (const a of g.arrived || []) items.push(h('li.from-you', {}, h('b', {}, a.say), h('p', {}, `因為你之前批的「${a.src}」。`)));
@@ -150,7 +184,7 @@ function opening() {
     h('div.calendar', { class: red ? 'red' : 'green' },
       h('div.cal-top', {}, `第 ${E.yearOf(g.q)} 年`), h('div.cal-big', {}, E.seasonName(g.q)), h('div.cal-mid', {}, MONTHS[(g.q - 1) % 4]),
       h('dl.yiji', {}, h('div', {}, h('dt', {}, '宜'), h('dd', {}, yi)), h('div', {}, h('dt', {}, '忌'), h('dd', {}, ji)))),
-    items.length ? h('section.news', {}, h('h2', {}, g.q === 1 ? '祕書說' : '這季的新聞'), h('ul', {}, items)) : null,
+    items.length ? h('section.news', {}, h('h2', {}, g.q === (g.from || 1) ? '祕書說' : '這季的新聞'), h('ul', {}, items)) : null,
     h('div.dock', {}, btn('批公文', go, 'primary wide')));
   app.querySelector('.dock .btn').focus({ preventScroll: true });
 }
@@ -292,26 +326,29 @@ function report() {
 
 // ── 結局 ──────────────────────────────
 function ending() {
-  const e = E.endingById(g.end.id); const first = !g.counted;
-  if (first) { S.addEnd(e.id); g.counted = true; save(); }
-  const s = nowStats(); const st = { ...E.START, votes: 56 }; const ends = S.loadEnds();
-  const full = `${Math.floor(g.end.q / 4) ? `${Math.floor(g.end.q / 4)} 年` : ''}${g.end.q % 4 ? ` ${g.end.q % 4} 季` : ''}`.trim();
+  const e = E.endingOf(g); const first = !g.counted; const n = E.served(g); const day = g.day;
+  const s = nowStats(); const st = baseOf();
+  if (first) { S.addEnd(e.id); g.counted = true; save(); if (day) S.addDay({ date: day.date, n, id: e.id, mood: Math.round(s.mood), sq: D.squares(g) }); }
+  const ends = S.loadEnds();
+  const full = spanOf(n);
   const who = opts.name || '你';
   app.className = 'ending';
   app.replaceChildren(h('main.press', {},
     h('article.extra', { class: e.good ? 'good-end' : '' },
       h('div.masthead', {}, h('strong', {}, '國庫日報'), h('span', {}, `${when(g.end.q)}　號外`)),
       h('div.front', {}, h('h1.vert.kai', {}, e.head),
-        h('div.story', {}, h('p.lead', {}, `${who}當了 ${full}的行政院長`), h('p.kai', {}, e.text), h('p.endname', {}, `結局：${e.name}`))),
-      h('table', {}, h('caption', {}, '離職時的成績單'), h('thead', {}, h('tr', {}, h('th', {}, ''), h('th', {}, '上任'), h('th', {}, '離職'))),
+        h('div.story', {}, h('p.lead', {}, `${who}${day ? '接手' : ''}當了 ${full}的行政院長`), h('p.kai', {}, e.text), h('p.endname', {}, `結局：${e.name}`))),
+      h('table', {}, h('caption', {}, '離職時的成績單'), h('thead', {}, h('tr', {}, h('th', {}, ''), h('th', {}, day ? '接手' : '上任'), h('th', {}, '離職'))),
         h('tbody', {}, KEYS.map((k) => { const d = s[k] - st[k]; return h('tr', {}, h('th', { scope: 'row' }, NAME[k]), h('td', {}, FMT[k](st[k])), h('td', { class: Math.abs(d) < 0.05 ? '' : d * goodDir(k) > 0 ? 'good' : 'bad' }, FMT[k](s[k]))); }))),
       g.history.length > 1 ? h('div.twocharts', {}, h('figure', {}, h('figcaption', {}, '民調'), line([st.mood, ...g.history.map((x) => x.mood)], { fmt: FMT.mood, label: '民調', from: 0 })), h('figure', {}, h('figcaption', {}, '國庫'), line([st.fund, ...g.history.map((x) => x.fund)], { fmt: FMT.fund, label: '國庫', from: 0 }))) : null,
       h('p.tip-line', {}, e.tip)),
-    h('div.go', {}, btn('存成號外圖片', () => openExtra(e, full, s, st), 'primary'), btn('再當一次', () => { S.clearGame(); newRun(); }), btn('用文字分享成績', (ev) => share(e, full, s, ev.currentTarget)), h('button.link', { type: 'button', on: { click: openEnds } }, `看過的結局 ${ENDINGS.filter((x) => ends[x.id]).length}／${ENDINGS.length}`), h('button.link', { type: 'button', on: { click: () => { S.clearGame(); g = null; home(); } } }, '回首頁'))));
+    day ? h('section.rush.done', { 'aria-label': '今日急件的成績' }, h('div.rush-tab.kai', {}, '今日急件'), h('div.rush-body', {}, h('div.rush-no', {}, h('span', {}, `${D.short(day.date)}　第 ${D.numberOf(day.date)} 號`)), h('h2.kai', {}, n >= 8 ? '8 季都撐完了' : `撐了 ${n} 季，還差 ${8 - n} 季`), strip(D.squares(g)),
+      h('p.legend', {}, h('span', {}, '一格一季'), h('span', {}, '▲ 民調漲'), h('span', {}, '＝ 差不多'), h('span', {}, '▼ 跌')), h('p', {}, `今天每個人拿到的公文都一樣，${n >= 8 ? '朋友也撐滿的話，就比最後的民調' : '看朋友撐了幾季'}。`), btn('傳成績給朋友', (ev) => send(dayText(), ev.currentTarget), 'primary'))) : null,
+    h('div.go', {}, btn('存成號外圖片', () => openExtra(e, full, s, st), 'primary'), day ? btn('當滿四年的院長', () => { g = null; home(); }) : btn('再當一次', () => { S.clearGame(); newRun(); }), day ? null : btn('用文字分享成績', (ev) => share(e, full, s, ev.currentTarget)), h('button.link', { type: 'button', on: { click: openEnds } }, `看過的結局 ${ENDINGS.filter((x) => ends[x.id]).length}／${ENDINGS.length}`), h('button.link', { type: 'button', on: { click: () => { if (!day) S.clearGame(); g = null; home(); } } }, '回首頁'))));
   scrollTo(0, 0); say(`${e.name}。${e.text}`);
 }
-async function share(e, full, s, b) {
-  const text = `我當了${full}的行政院長。\n結局：${e.name}\n國庫 ${FMT.fund(s.fund)}、民調 ${FMT.mood(s.mood)}、立院 ${FMT.votes(s.votes)}`;
+const share = (e, full, s, b) => send( `我當了${full}的行政院長。\n結局：${e.name}\n國庫 ${FMT.fund(s.fund)}、民調 ${FMT.mood(s.mood)}、立院 ${FMT.votes(s.votes)}`, b);
+async function send(text, b) {
   const url = 'https://treasury.onlte.com/';
   try { if (navigator.share) { await navigator.share({ title: '國庫見底', text, url }); return; } } catch (err) { if (err?.name === 'AbortError') return; }
   try { await navigator.clipboard.writeText(`${text}\n${url}`); b.textContent = '已複製，可以貼給朋友'; } catch { b.textContent = '這個瀏覽器不能複製，請截圖'; }
@@ -321,7 +358,7 @@ async function openExtra(e, full, s, st) {
   const box = h('div.extra-box', {}, h('p', {}, '報社正在印……')); const d = modal('國庫日報號外', box); const name = `國庫日報號外-${e.name}.png`;
   try {
     const unit = (k, v) => FMT[k](v).replace(/ ?(億|席)$/, '');
-    const cv = await drawExtra({ end: e, date: when(g.end.q), lead: opts.name ? `${opts.name}院長做了 ${full}` : `這任院長做了 ${full}`,
+    const cv = await drawExtra({ end: e, date: when(g.end.q), lead: `${opts.name || '這任'}院長${g.day ? '接手' : '做了'} ${full}`, right: g.day ? `今日急件 ${D.short(g.day.date)}` : '免費贈閱',
       rows: KEYS.map((k) => { const v = s[k] - st[k]; return { name: NAME[k], from: unit(k, st[k]), to: FMT[k](s[k]), good: Math.abs(v) < 0.05 ? undefined : v * goodDir(k) > 0 }; }) });
     const data = cv.toDataURL('image/png'); // 圖用 data 網址：通訊軟體裡的瀏覽器才能長按儲存
     const blob = await new Promise((ok) => cv.toBlob(ok, 'image/png')); if (!blob) throw new Error('畫不出來');
@@ -344,7 +381,7 @@ function modal(title, ...kids) {
 }
 function confirmBox(title, text, yes, fn) { const d = modal(title, h('p', {}, text), h('div.pair', {}, btn('取消', () => d.close()), btn(yes, () => { d.close(); fn(); }, 'primary'))); }
 function openStat(k) {
-  const s = nowStats(); const from = { ...E.START, votes: 56 }[k]; const vals = [from, ...g.history.map((x) => x[k])];
+  const s = nowStats(); const from = baseOf()[k]; const vals = [from, ...g.history.map((x) => x[k])];
   const live2 = vals.concat(Math.abs(vals[vals.length - 1] - s[k]) > 0.04 ? [s[k]] : []);
   const v = E.countVotes(g);
   modal(`${NAME[k]}　${FMT[k](s[k])}`, h('p', {}, ABOUT[k][0]), h('p.limit-text', {}, ABOUT[k][1]),
@@ -362,7 +399,7 @@ function openMenu() {
       btn(sound.on ? '關掉聲音' : '打開聲音', (e) => { sound.on = !sound.on; opts.sound = sound.on; S.saveOpts(opts); e.currentTarget.textContent = sound.on ? '關掉聲音' : '打開聲音'; if (sound.on) thump(); }),
       btn('看過的結局', () => { d.close(); openEnds(); }),
       btn('回首頁（進度會留著）', () => { d.close(); save(); home(); }),
-      btn('辭職，重新開始', () => { d.close(); confirmBox('要辭職嗎？', '這一局的進度會不見。', '辭職', () => { S.clearGame(); g = null; home(); }); })));
+      g.day ? null : btn('辭職，重新開始', () => { d.close(); confirmBox('要辭職嗎？', '這一局的進度會不見。', '辭職', () => { S.clearGame(); g = null; home(); }); })));
 }
 
 // ── 流程 ──────────────────────────────
