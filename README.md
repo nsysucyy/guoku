@@ -42,4 +42,5 @@ NUC：`/opt/guoku/current` → `releases/<時間>`（留 5 版），`guoku.servi
 - 雙人版（使用者 2026-12-25 指定往後排）：兩邊給同一個種子就會抽到大多相同的公文（實測約九成），可以一人執政、一人在野。
 - 排行榜、換手機接著玩（要登入）。
 
-字型：芫荽 Iansui，SIL OFL 1.1（`src/static/font-license.txt`）。
+## 授權
+程式碼和內容是 MIT（`LICENSE`）。字型芫荽 Iansui 是 SIL OFL 1.1（`src/static/font-license.txt`）。
