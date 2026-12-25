@@ -29,6 +29,7 @@ button { cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action
 .btn { min-height: 48px; padding: 10px 20px; border-radius: 6px; border: 1.5px solid var(--on-felt-soft); background: transparent; color: var(--on-felt); font-weight: 600; }
 .btn.primary { background: var(--paper); border-color: var(--paper); color: var(--felt-deep); }
 .btn.wide { width: 100%; }
+a.btn { display: grid; place-items: center; text-decoration: none; }
 .btn:active { transform: translateY(1px); }
 .link { background: none; border: 0; min-height: 44px; padding: 8px 4px; color: var(--on-felt); text-decoration: underline; text-underline-offset: 4px; }
 .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px; }
@@ -199,6 +200,8 @@ dialog::backdrop { background: #06201799; }
 .box-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 8px; } .box-head h2 { font-size: 21px; } dialog h3 { font-size: 15px; margin-top: 12px; }
 .close { min-height: 44px; padding: 6px 12px; border: 0; background: none; text-decoration: underline; text-underline-offset: 4px; }
 .limit-text { color: var(--bad); font-weight: 600; margin-bottom: 12px; }
+.extra-box { display: grid; gap: 12px; } .extra-box p { margin: 0; text-align: center; font-size: 14px; color: var(--ink-soft); }
+.extra-box img { display: block; justify-self: center; width: auto; height: auto; max-width: 100%; max-height: 62dvh; box-shadow: 0 1px 2px #0003, 0 8px 22px #0002; }
 .menu-list { display: grid; gap: 10px; }
 .ends { display: grid; gap: 0; } .ends li { display: grid; padding: 9px 0; border-top: 1px solid var(--rule); color: var(--ink-soft); } .ends .got b { color: var(--ink); font: 700 19px/1.5 var(--kai); } .ends span { font-size: 14px; }
 

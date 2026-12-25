@@ -12,6 +12,7 @@
 | `src/docs/*.js` | 公文（錢、民生、政治、後來找上門的），寫法看 `src/docs/h.js` |
 | `src/bills.js`、`news.js`、`endings.js` | 法案、外來新聞、結局 |
 | `src/ui.js`、`style.css` | 畫面。`seats.js` 席次圖、`chart.js` 折線、`sound.js` 音效、`store.js` 存檔 |
+| `src/extra.js`、`photo.js` | 結局存成「國庫日報」號外圖片（1080×1350）：版面、新聞照片。圖在玩家手機上畫，不傳出去 |
 | `server.py` | 靜態伺服器（開機時讀進記憶體，不記錄訪客） |
 
 ## 改內容
@@ -19,6 +20,8 @@
 - 公文上寫的金額要跟 `fx.fund` 一致（單位億元）。
 - 加了字要重跑 `python3 tools/font.py`（要先下載原始字型，網址在檔頭），部署時會檢查缺字。
 - **不寫真實人名、政黨、民間公司**（測試有黑名單）；每個選項都要有好有壞；不碰統獨、死刑這類題目。
+- 加結局：`endings.js` 除了畫面文字，還要有 `cut`（標題分兩行）、`news`、`photo`，並在 `photo.js` 畫一張照片。畫完跑 `node tools/extra-sheet.mjs`，12 張一起看。
+- 號外圖片用 data 網址給人長按儲存（通訊軟體裡的瀏覽器只吃這種），下載用 blob 網址；CSP 不准 `fetch`，不要用它轉檔。
 - 改了數值跑 `node tools/bots.mjs`，看試玩機器人的過關率。門檻在 `tests/balance.test.mjs`：
   全准／全駁回過不了關、亂按約 5%、新手約四成、認真玩約八成做滿，六成連任。
 - 存檔格式不相容時把 `engine.js` 的 `VERSION` 加一，舊存檔會自動清掉。

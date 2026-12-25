@@ -10,7 +10,8 @@ const root = new URL('..', import.meta.url).pathname;
 const srv = spawn('python3', [root + 'server.py'], { env: { ...process.env, GUOKU_PORT: PORT }, stdio: 'ignore' });
 fs.mkdirSync(root + 'tests/shots', { recursive: true });
 for (let i = 0; i < 50; i++) { try { if ((await fetch(URL_ + 'healthz')).ok) break; } catch { await new Promise((r) => setTimeout(r, 100)); } }
-const browser = await chromium.launch(); let failed = 0;
+const browser = await chromium.launch({ env: { ...process.env, LC_ALL: 'C.UTF-8' } }); // 沒有設語系時，中文檔名會變成 download
+let failed = 0;
 const it = async (name, fn) => { const t = Date.now(); try { await fn(); console.log(`ok   ${name}（${((Date.now() - t) / 1000).toFixed(1)}s）`); } catch (e) { failed++; console.log(`FAIL ${name}\n     ${String(e.stack || e).split('\n').slice(0, 6).join('\n     ')}`); } };
 async function open(o, extra = {}) {
   const ctx = await browser.newContext({ ...o, ...extra }); const page = await ctx.newPage(); page.errors = [];
@@ -66,6 +67,16 @@ await Promise.all([
     const p = await open({ viewport: { width: 1280, height: 860 } }, { reducedMotion: 'reduce' }); if (SHOTS) await p.screenshot({ path: root + 'tests/shots/desk-home.png' });
     await p.click('.go .btn'); await p.click('.dock .btn'); await p.keyboard.press('1'); await p.waitForSelector('.note'); await p.keyboard.press('Enter'); await p.waitForSelector('.stamp'); await playThrough(p, 'desk'); assert.deepEqual(p.errors, []);
   }),
+  ...[['能分享檔案的手機', true, phone], ['不能分享檔案的瀏覽器', false, { ...phone, viewport: { width: 320, height: 568 } }]].map(([who, can, dev]) => it(`號外圖片：${who}`, async () => {
+    const p = await open(dev, { reducedMotion: 'reduce' });
+    await p.evaluate((ok) => { navigator.canShare = () => ok; navigator.share = (d) => { window.shared = d.files; return Promise.resolve(); }; }, can);
+    await p.fill('#name', '龘WWWWWWW'); await p.click('.go .btn'); await playThrough(p, 'extra-' + can, () => 0); await p.click('text=存成號外圖片'); await p.waitForSelector('.extra-box img'); await layoutOk(p, 'extra');
+    const r = await p.evaluate(async () => { const i = document.querySelector('.extra-box img'); await i.decode(); const b = i.getBoundingClientRect(); return [i.naturalWidth, i.naturalHeight, i.src.startsWith('data:image/png'), Math.abs(b.width / b.height - 0.8) < 0.01, i.alt.length > 40]; }); assert.deepEqual(r, [1080, 1350, true, true, true]);
+    if (SHOTS) await p.screenshot({ path: `${root}tests/shots/extra-box-${can}.png` });
+    if (can) { await p.click('text=儲存或傳給朋友'); assert.deepEqual(await p.evaluate(() => window.shared.map((f) => [f.type, f.size > 1e5, /^國庫日報號外-.+\.png$/.test(f.name)])), [['image/png', true, true]]); }
+    else { const [d] = await Promise.all([p.waitForEvent('download'), p.click('text=下載圖片')]); assert.match(d.suggestedFilename(), /^國庫日報號外-.+\.png$/); assert.ok(fs.statSync(await d.path()).size > 1e5); }
+    await p.click('dialog .close'); await p.waitForSelector('dialog', { state: 'detached' }); assert.deepEqual(p.errors, []);
+  })),
   it('印章連點兩下只算一次', async () => {
     const p = await open(phone); await p.click('.go .btn'); await p.click('.dock .btn');
     await p.evaluate(() => { const b = document.querySelectorAll('.stamp'); b[0].click(); b[0].click(); b[1].click(); }); const g = await state(p); assert.equal(g.log.length, 1); assert.equal(await p.locator('.mark').count(), 1);

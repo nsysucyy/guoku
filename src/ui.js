@@ -4,6 +4,7 @@ import { ENDINGS } from './endings.js';
 import * as S from './store.js';
 import { hemicycle, seatOrder } from './seats.js';
 import { line } from './chart.js';
+import { drawExtra } from './extra.js';
 import { sound, stamp as thump, tick, gavel } from './sound.js';
 
 const app = document.getElementById('app');
@@ -306,7 +307,7 @@ function ending() {
         h('tbody', {}, KEYS.map((k) => { const d = s[k] - st[k]; return h('tr', {}, h('th', { scope: 'row' }, NAME[k]), h('td', {}, FMT[k](st[k])), h('td', { class: Math.abs(d) < 0.05 ? '' : d * goodDir(k) > 0 ? 'good' : 'bad' }, FMT[k](s[k]))); }))),
       g.history.length > 1 ? h('div.twocharts', {}, h('figure', {}, h('figcaption', {}, '民調'), line([st.mood, ...g.history.map((x) => x.mood)], { fmt: FMT.mood, label: '民調', from: 0 })), h('figure', {}, h('figcaption', {}, '國庫'), line([st.fund, ...g.history.map((x) => x.fund)], { fmt: FMT.fund, label: '國庫', from: 0 }))) : null,
       h('p.tip-line', {}, e.tip)),
-    h('div.go', {}, btn('再當一次', () => { S.clearGame(); newRun(); }, 'primary'), btn('分享成績', (ev) => share(e, full, s, ev.currentTarget)), h('button.link', { type: 'button', on: { click: openEnds } }, `看過的結局 ${ENDINGS.filter((x) => ends[x.id]).length}／${ENDINGS.length}`), h('button.link', { type: 'button', on: { click: () => { S.clearGame(); g = null; home(); } } }, '回首頁'))));
+    h('div.go', {}, btn('存成號外圖片', () => openExtra(e, full, s, st), 'primary'), btn('再當一次', () => { S.clearGame(); newRun(); }), btn('用文字分享成績', (ev) => share(e, full, s, ev.currentTarget)), h('button.link', { type: 'button', on: { click: openEnds } }, `看過的結局 ${ENDINGS.filter((x) => ends[x.id]).length}／${ENDINGS.length}`), h('button.link', { type: 'button', on: { click: () => { S.clearGame(); g = null; home(); } } }, '回首頁'))));
   scrollTo(0, 0); say(`${e.name}。${e.text}`);
 }
 async function share(e, full, s, b) {
@@ -314,6 +315,23 @@ async function share(e, full, s, b) {
   const url = 'https://treasury.onlte.com/';
   try { if (navigator.share) { await navigator.share({ title: '國庫見底', text, url }); return; } } catch (err) { if (err?.name === 'AbortError') return; }
   try { await navigator.clipboard.writeText(`${text}\n${url}`); b.textContent = '已複製，可以貼給朋友'; } catch { b.textContent = '這個瀏覽器不能複製，請截圖'; }
+}
+
+async function openExtra(e, full, s, st) {
+  const box = h('div.extra-box', {}, h('p', {}, '報社正在印……')); const d = modal('國庫日報號外', box); const name = `國庫日報號外-${e.name}.png`;
+  try {
+    const unit = (k, v) => FMT[k](v).replace(/ ?(億|席)$/, '');
+    const cv = await drawExtra({ end: e, date: when(g.end.q), lead: opts.name ? `${opts.name}院長做了 ${full}` : `這任院長做了 ${full}`,
+      rows: KEYS.map((k) => { const v = s[k] - st[k]; return { name: NAME[k], from: unit(k, st[k]), to: FMT[k](s[k]), good: Math.abs(v) < 0.05 ? undefined : v * goodDir(k) > 0 }; }) });
+    const data = cv.toDataURL('image/png'); // 圖用 data 網址：通訊軟體裡的瀏覽器才能長按儲存
+    const blob = await new Promise((ok) => cv.toBlob(ok, 'image/png')); if (!blob) throw new Error('畫不出來');
+    const link = URL.createObjectURL(blob); d.addEventListener('close', () => setTimeout(() => URL.revokeObjectURL(link), 60000)); // 下載用 blob 網址，檔名才會對
+    const file = new File([blob], name, { type: 'image/png' }); const can = navigator.canShare?.({ files: [file] });
+    const act = can ? btn('儲存或傳給朋友', () => navigator.share({ files: [file] }).catch(() => {}), 'primary wide') : h('a.btn.primary.wide', { href: link, download: name }, '下載圖片');
+    if (!d.isConnected) return;
+    box.replaceChildren(h('img', { src: data, width: cv.width, height: cv.height, alt: `國庫日報號外：${e.head}。${e.news}` }), act, h('p', {}, '也可以長按圖片儲存。圖片不會傳到網站。'));
+    act.focus({ preventScroll: true }); say('號外印好了');
+  } catch { box.replaceChildren(h('p', {}, '這個瀏覽器畫不出圖片，請直接截圖結局畫面。')); }
 }
 
 // ── 對話框 ──────────────────────────────

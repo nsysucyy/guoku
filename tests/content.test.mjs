@@ -4,6 +4,8 @@ import { DOCS, SPEED } from '../src/docs.js';
 import { BILLS } from '../src/bills.js';
 import { ENDINGS } from '../src/endings.js';
 import { NEWS } from '../src/news.js';
+import { columns, headline } from '../src/extra.js';
+import { hasPhoto } from '../src/photo.js';
 import { STATS, RELS, DEALS } from '../src/engine.js';
 
 const KEYS = new Set([...Object.keys(STATS), ...RELS, 'dirt', 'tax', 'rate']);
@@ -52,10 +54,19 @@ test('沒有真實人名、政黨、民間公司，也沒有用到原作的東�
 });
 
 test('用台灣的說法，標點用全形', () => {
-  const all = [...DOCS.flatMap((d) => [d.title, d.body, ...d.opts.map((o) => o.say)]), ...BILLS.flatMap((b) => [b.desc, b.say]), ...ENDINGS.flatMap((e) => [e.text, e.tip]), ...NEWS.map((n) => n.text)];
+  const all = [...DOCS.flatMap((d) => [d.title, d.body, ...d.opts.map((o) => o.say)]), ...BILLS.flatMap((b) => [b.desc, b.say]), ...ENDINGS.flatMap((e) => [e.text, e.tip, e.news, e.photo]), ...NEWS.map((n) => n.text)];
   for (const s of all) {
     assert.ok(!/[視视]頻|質量|信息|軟件|網絡|屏幕|支持率|通過率/.test(s), s);
     assert.ok(!/[\u4e00-\u9fff][,;:!?]/.test(s), s);
     assert.ok(!/[这说国长]/.test(s), '簡體字：' + s);
+  }
+});
+
+test('號外圖片：每種結局都有照片，標題和報導排得下', () => {
+  for (const e of ENDINGS) {
+    assert.ok(hasPhoto(e.id), e.id); assert.equal(e.cut.replace('|', ''), e.head, e.id); assert.ok(headline(e.cut).size >= 90, `${e.id} 標題太小`);
+    const cols = columns('　' + e.news, 9); assert.ok(cols.length <= 8, `${e.id} 報導 ${cols.length} 行`); assert.ok([...cols.at(-1)].length >= 4, `${e.id} 最後一行只剩「${cols.at(-1)}」`);
+    for (const c of cols) { assert.ok([...c].length <= 10, `${e.id} ${c}`); assert.ok(!/^[，。、」？！：；]/.test(c), `${e.id} 標點在行首：${c}`); assert.ok(!/「$/.test(c), `${e.id} 上引號在行尾：${c}`); }
+    assert.ok([...e.photo].length <= 17, `${e.id} 圖說 ${e.photo.length}`);
   }
 });
