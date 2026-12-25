@@ -2,3 +2,5 @@ node_modules/
 dist/
 tools/font-src/*.ttf
 tests/shots/
+dist-single/
+tools/font-src/chars.txt

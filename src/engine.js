@@ -119,7 +119,8 @@ function openQuarter(g) {
   g.arrived = [];
   for (const l of due) {
     if (l.fx) { apply(g, l.fx, l.src); g.arrived.push({ src: l.src, say: l.say, k: Object.keys(l.fx) }); }
-    if (l.doc) g.queue.push({ id: l.doc, mult: l.mult || 1, back: !!l.back });
+    // 一般公文如果已經批過，就不要再跑出來一次（退回再研議的除外）
+    if (l.doc && (l.back || DOC.get(l.doc).follow || !g.used.includes(l.doc))) g.queue.push({ id: l.doc, mult: l.mult || 1, back: !!l.back });
   }
   const over = g.queue.splice(DOCS_PER_Q - 1); // 一季最多 3 份舊帳，多的順延
   for (const o of over) g.later.push({ q: g.q + 1, src: '', doc: o.id, mult: o.mult, back: o.back });

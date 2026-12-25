@@ -1,0 +1,26 @@
+[Unit]
+Description=國庫見底（treasury.onlte.com，台灣政治遊戲，靜態網頁）
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/bin/python3 /opt/guoku/current/server.py
+Environment=GUOKU_HOST=0.0.0.0 GUOKU_PORT=8015
+DynamicUser=yes
+Restart=always
+RestartSec=3
+# 只收路由器（Zoraxy）和本機；程式不需要連出去，也不需要寫檔案
+IPAddressDeny=any
+IPAddressAllow=localhost 192.168.8.1
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_INET AF_INET6
+SystemCallFilter=@system-service
+MemoryMax=128M
+
+[Install]
+WantedBy=multi-user.target
