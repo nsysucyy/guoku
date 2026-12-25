@@ -181,13 +181,24 @@ summary { font-size: 14px; color: var(--ink-soft); padding: 6px 0; cursor: point
 /* 今日急件：貼在公文旁邊的紅色急件條 */
 .rush { display: grid; grid-template-columns: 46px 1fr; margin-top: 20px; background: var(--paper); color: var(--ink); border-radius: 2px; box-shadow: 0 1px 0 #ffffff55 inset, 0 8px 18px #06201788; }
 .rush-tab { display: grid; place-content: center; background: var(--stamp); color: #fff; font: 700 25px/1.2 var(--kai); writing-mode: vertical-rl; letter-spacing: .1em; padding: 14px 0 12px; border-radius: 2px 0 0 2px; }
-.rush-body { display: grid; gap: 10px; padding: 14px 18px 18px; min-width: 0; } .rush p { font-size: 15px; margin: 0; }
-.rush h2 { font: 700 25px/1.3 var(--kai); text-wrap: balance; }
+.rush-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 14px 18px 18px; min-width: 0; } .rush p { font-size: 15px; margin: 0; }
+.rush h2 { font: 700 25px/1.3 var(--kai); text-wrap: balance; overflow-wrap: anywhere; }
 .rush-no { display: flex; justify-content: space-between; align-items: center; min-height: 28px; font-size: 14px; color: var(--ink-soft); } .rush-no .link { color: var(--ink); padding: 0 4px; margin: -8px -4px -8px 0; }
 .strip { display: grid; grid-template-columns: repeat(8, minmax(0, 34px)); gap: 4px; } .strip i { aspect-ratio: 1; display: grid; place-content: center; font: 700 13px/1 var(--ui); color: #fff; border-radius: 3px; background: #dfe4de; }
 .strip .q-up { background: var(--good); } .strip .q-flat { background: #c97f00; } .strip .q-down { background: var(--bad); }
 .legend { display: flex; flex-wrap: wrap; gap: 0 14px; color: var(--ink-soft); } .rush .legend { font-size: 14px; margin-top: -4px; }
 .days li { gap: 5px; } .days .strip { grid-template-columns: repeat(8, 24px); }
+.alias { display: flex; align-items: baseline; gap: 10px; font-size: 15px; } .alias input { flex: 1; width: 0; min-width: 0; font: 700 19px/1.4 var(--kai); border: 0; border-bottom: 2px solid var(--ink); background: #eef1ec; padding: 5px 8px; border-radius: 3px 3px 0 0; color: var(--ink); } .alias input::placeholder { color: #6a7382; font-weight: 400; }
+.cover > .rush:first-child { margin: 0 0 22px; }
+
+/* 並排比：中間是季節，兩邊的長條往外長 */
+.duel { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; } .duel p { margin: 0; font-size: 14px; color: var(--ink-soft); text-align: center; }
+.duel .duel-say { justify-self: center; margin-top: 6px; padding: 1px 18px; border: 4px double currentColor; border-radius: 5px; font: 700 25px/1.5 var(--kai); color: var(--ink-soft); transform: rotate(-2deg); } .duel .win { color: var(--good); } .duel .lose { color: var(--stamp); }
+.duel table { width: 100%; border-collapse: collapse; table-layout: fixed; font-variant-numeric: tabular-nums; } .duel thead td, .duel tr > :nth-child(2) { width: 58px; }
+.duel thead th { font: 700 21px/1.5 var(--kai); overflow-wrap: anywhere; } .duel .l { text-align: right; } .duel .r { text-align: left; } .duel tbody th { font-weight: 400; font-size: 14px; color: var(--ink-soft); text-align: center; }
+.duel tbody td { font-weight: 700; padding: 2px 0; } .duel .qs th[colspan] { padding: 12px 0 4px; } .duel .qs td { padding: 2px 0; height: 32px; } .duel .qs tr:not(:first-child) th { font: 700 18px/1 var(--kai); color: var(--ink); } .duel .year + tr td { padding-top: 2px; } .duel .year:not(:nth-child(2)) > * { border-top: 1px solid var(--rule); }
+.bar { position: relative; display: flex; align-items: center; gap: 6px; height: 28px; } .l .bar { flex-direction: row-reverse; } .bar::before { content: ''; flex: none; width: calc(var(--w) * .58); height: 20px; background: #b9c9c1; border-radius: 0 3px 3px 0; } .l .bar::before { border-radius: 3px 0 0 3px; } .hi .bar::before { background: var(--felt); }
+.bar b { font-size: 14px; font-weight: 400; } .hi .bar b { font-weight: 700; } .out { font-size: 13px; font-weight: 700; color: var(--bad); white-space: nowrap; }
 .foot { margin-top: 14px; text-align: center; font-size: 14px; color: var(--on-felt-soft); } .foot a { color: var(--on-felt); }
 
 /* 結局：號外 */

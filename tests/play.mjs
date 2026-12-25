@@ -1,5 +1,5 @@
 // 用真的瀏覽器玩：手機、小手機、電腦各玩完一局，並檢查連點、重新整理、壞存檔、版面。
-// node tests/play.mjs [--shots]
+// node tests/play.mjs [--shots] [--only 名字的一部分]
 import { createRequire } from 'node:module';
 import { spawn } from 'node:child_process';
 import assert from 'node:assert/strict';
@@ -12,7 +12,8 @@ fs.mkdirSync(root + 'tests/shots', { recursive: true });
 for (let i = 0; i < 50; i++) { try { if ((await fetch(URL_ + 'healthz')).ok) break; } catch { await new Promise((r) => setTimeout(r, 100)); } }
 const browser = await chromium.launch({ env: { ...process.env, LC_ALL: 'C.UTF-8' } }); // 沒有設語系時，中文檔名會變成 download
 let failed = 0;
-const it = async (name, fn) => { const t = Date.now(); try { await fn(); console.log(`ok   ${name}（${((Date.now() - t) / 1000).toFixed(1)}s）`); } catch (e) { failed++; console.log(`FAIL ${name}\n     ${String(e.stack || e).split('\n').slice(0, 6).join('\n     ')}`); } };
+const ONLY = process.argv.includes('--only') && process.argv[process.argv.indexOf('--only') + 1];
+const it = async (name, fn) => { if (ONLY && !name.includes(ONLY)) return; const t = Date.now(); try { await fn(); console.log(`ok   ${name}（${((Date.now() - t) / 1000).toFixed(1)}s）`); } catch (e) { failed++; console.log(`FAIL ${name}\n     ${String(e.stack || e).split('\n').slice(0, 6).join('\n     ')}`); } };
 async function open(o, extra = {}) {
   const ctx = await browser.newContext({ ...o, ...extra }); const page = await ctx.newPage(); page.errors = [];
   page.on('console', (m) => m.type() === 'error' && page.errors.push(m.text())); page.on('pageerror', (e) => page.errors.push(String(e)));
@@ -38,7 +39,7 @@ async function playThrough(p, tag, choose = (n) => Math.floor(Math.random() * n)
     const cls = await p.evaluate(() => document.getElementById('app').className);
     if (cls === 'ending') { await layoutOk(p, 'ending'); await shot('ending'); return; }
     if (i % 3 === 0 || !seen.has(cls)) await layoutOk(p, cls);
-    if (cls.includes('opening')) { const q = (await state(p)).q; await p.waitForTimeout(q <= 2 ? 550 : 0); await once('opening' + (q === 1 ? 1 : 'n')); await p.click('.dock .btn'); }
+    if (cls.includes('opening')) { const q = (await state(p))?.q ?? 9; /* 只玩今日急件的人沒有四年局的存檔 */ await p.waitForTimeout(q <= 2 ? 550 : 0); await once('opening' + (q === 1 ? 1 : 'n')); await p.click('.dock .btn'); }
     else if (cls.includes('docs')) {
       const n = await p.locator('.stamp:not([disabled])').count();
       if (n) { const rows = await p.locator('.stamps.rows').count(); await once(rows ? 'doc-rows' : 'doc-cols'); await p.locator('.stamp:not([disabled])').nth(choose(n)).click(); await p.waitForSelector('.note'); if (!seen.has('stamped')) { await p.waitForTimeout(500); await once('stamped'); } await layoutOk(p, 'stamped'); }
@@ -86,12 +87,38 @@ await Promise.all([
     await p.click('.dock .btn'); await p.click('.stamp'); await p.click('.menu'); assert.equal(await p.locator('dialog >> text=/辭職/').count(), 0); await p.click('dialog >> text=/回首頁/');
     assert.match(await p.textContent('.rush'), /你做到第 3 年春/); await p.click('text=繼續收拾'); await playThrough(p, 'daily', () => 0);
     assert.match(await p.textContent('.lead'), /小明接手當了/); assert.equal(await p.locator('.rush .strip i').count(), 8); await layoutOk(p, 'daily-end'); if (SHOTS) await p.screenshot({ path: root + 'tests/shots/daily-end.png', fullPage: true });
-    await p.evaluate(() => { navigator.share = (d) => { window.said = d.text; return Promise.resolve(); }; }); await p.click('text=傳成績給朋友'); const said = await p.evaluate(() => window.said); assert.match(said, /國庫見底 今日急件 12\/26\n前任留下：.+\n我撐了 \d 季.*\n[🟩🟨🟥⬜]{8}\n民調/u); if (SHOTS) console.log(said);
+    await p.evaluate(() => { navigator.share = (d) => { window.said = d.text; window.url = d.url; return Promise.resolve(); }; }); await p.click('text=傳成績給朋友'); const said = await p.evaluate(() => window.said); assert.match(said, /國庫見底 今日急件 12\/26\n前任留下：.+\n我撐了 \d 季.*\n[🟩🟨🟥⬜]{8}\n點開連結/u); if (SHOTS) console.log(said);
     await p.click('text=存成號外圖片'); await p.waitForSelector('.extra-box img'); if (SHOTS) await p.screenshot({ path: root + 'tests/shots/daily-extra.png' }); await p.click('dialog .close');
     await p.click('text=回首頁'); assert.match(await p.textContent('.rush'), /你撐了 \d 季/); assert.equal(await p.locator('text=接手').count(), 0); await p.reload(); assert.equal(await p.locator('text=接手').count(), 0); if (SHOTS) await p.screenshot({ path: root + 'tests/shots/daily-done.png', fullPage: true });
     assert.deepEqual(await state(p), main, '四年那一局不能被動到'); await p.click('text=我的紀錄'); assert.equal(await p.locator('.days li').count(), 1); await layoutOk(p, 'days'); if (SHOTS) await p.screenshot({ path: root + 'tests/shots/daily-days.png' });
     await at('2026-12-27'); await p.reload(); assert.match(await p.textContent('.rush'), /12\/27　第 3 號/); await p.click('text=接手'); await p.click('.dock .btn'); await p.click('.stamp');
     await at('2026-12-28'); await p.reload(); assert.match(await p.textContent('.rush'), /這件是 12\/27 的/); await layoutOk(p, 'late'); await p.click('text=改接今天的'); assert.ok(await p.locator('.mess').isVisible()); await p.reload(); assert.match(await p.textContent('.rush'), /12\/28　第 4 號/); assert.deepEqual(err, []);
+  }),
+  it('跟朋友比：互傳連結、隔天才點開、自己的連結、壞掉的連結', async () => {
+    const err = []; const person = async (day, dev = phone) => { const c = await browser.newContext({ ...dev, reducedMotion: 'reduce' }); await c.addInitScript((t) => { Date.now = () => t; navigator.share = (d) => { window.url = d.url; return Promise.resolve(); }; }, Date.parse(day + 'T09:00:00+08:00')); const p = await c.newPage(); p.on('console', (m) => m.type() === 'error' && err.push(m.text())); p.on('pageerror', (e) => err.push(String(e))); return p; };
+    const shot = async (p, n, fullPage = false) => { if (SHOTS) await p.screenshot({ path: `${root}tests/shots/${n}.png`, fullPage }); }; const local = (u) => u.replace('https://treasury.onlte.com/', URL_);
+    const a = await person('2026-12-26'), b = await person('2026-12-26', { ...phone, viewport: { width: 320, height: 640 } }), c = await person('2026-12-27');
+    await a.goto(URL_); await a.fill('#name', '<b>小明'); await a.click('text=接手'); await playThrough(a, 'duel-a', (n) => n - 1); await a.click('text=傳成績給朋友'); const link = await a.evaluate(() => window.url); assert.match(link, /^https:\/\/treasury\.onlte\.com\/#vs=[\w-]+$/);
+    // 朋友第一次來：戰帖在最上面，做完就能比
+    await b.goto(local(link)); assert.equal(await b.evaluate(() => location.hash), ''); assert.match(await b.textContent('.cover > .rush:first-child'), /<b>小明撐了 \d 季/); assert.equal(await b.locator('.rush').count(), 1); await layoutOk(b, 'dare'); await shot(b, 'duel-dare', true);
+    await b.fill('.alias input', '阿華'); await b.click('text=接手'); await playThrough(b, 'duel-b', () => 0); await layoutOk(b, 'duel-end'); await b.click('text=/^跟<b>小明比$/'); await layoutOk(b, 'duel'); const said = await b.textContent('.duel-say'); await shot(b, 'duel-small');
+    assert.equal(await b.locator('.duel b >> text=小明').count(), 0); await b.click('text=/^把我的成績傳給/'); const back = await b.evaluate(() => window.url);
+    // 傳回去：已經做完的人點開，直接看到比較，輸贏相反
+    await a.goto('about:blank'); await a.goto(local(back)); await a.waitForSelector('.duel'); const mine = await a.textContent('.duel-say'); await layoutOk(a, 'duel-back'); await shot(a, 'duel-back'); assert.match(await a.textContent('.duel thead'), /你阿華/);
+    if (!/平手/.test(said)) assert.notEqual(/你多撐|你的民調/.test(said), /你多撐|你的民調/.test(mine), `${said}／${mine}`);
+    await a.click('dialog .close'); await a.goto('about:blank'); await a.goto(local(link)); assert.match(await a.textContent('dialog h2'), /這是你自己的成績/); await a.click('dialog .close'); await a.click('text=我的紀錄'); assert.equal(await a.locator('.days >> text=跟阿華比').count(), 1);
+    // 隔天才點開：補做昨天那件，今天的還在
+    await c.goto(local(link)); assert.match(await c.textContent('.cover > .rush:first-child'), /12\/26　第 2 號/); assert.equal(await c.locator('.rush').count(), 2); await c.click('.rush:first-child >> text=接手'); await playThrough(c, 'duel-c', () => 1); await c.click('text=回首頁'); assert.equal(await c.locator('.rush').count(), 1); assert.match(await c.textContent('.rush'), /12\/27　第 3 號/);
+    await c.click('.rush >> text=接手'); await c.click('.dock .btn'); await c.click('.stamp'); await c.goto('about:blank'); await c.goto(URL_ + '#vs=壞掉的'); assert.match(await c.textContent('dialog h2'), /連結打不開/); await c.click('dialog .close'); assert.match(await c.textContent('.rush'), /你做到第 3 年春/);
+    assert.deepEqual(err, []);
+  }),
+  it('跟朋友比：沒存每季民調的舊紀錄只比總結果；電腦版、撐滿的人', async () => {
+    const D = await import('../src/daily.js'); const c = await browser.newContext({ viewport: { width: 1280, height: 800 }, reducedMotion: 'reduce' }); const p = await c.newPage(); const err = []; p.on('pageerror', (e) => err.push(String(e)));
+    const T = Date.parse('2026-12-27T09:00:00+08:00'); await p.addInitScript((t) => { Date.now = () => t; if (location.protocol === 'http:' && !localStorage.getItem('guoku_days')) localStorage.setItem('guoku_days', JSON.stringify([{ date: '2026-12-25', n: 8, id: 'reelect', mood: 57, sq: ['up', 'up', 'down', 'flat', 'up', 'up', 'down', 'up'] }, { date: '2026-12-26', n: 8, id: 'reelect', mood: 57, fund: 300, m: [50, 52, 48, 47, 55, 60, 56, 57], sq: ['up', 'up', 'down', 'flat', 'up', 'up', 'down', 'up'] }])); }, T);
+    const full = (date) => URL_ + '#vs=' + D.pack({ date, n: 8, id: 'handover', m: [41, 52, 55, 38, 44, 47, 51, 49], mood: 49, fund: -1240 }, 'Alexande');
+    await p.goto(full('2026-12-25')); assert.equal(await p.textContent('.duel-say'), '一樣久，你的民調高 8%'); assert.equal(await p.locator('.duel .bar').count(), 0); assert.match(await p.textContent('.duel'), /舊紀錄/); assert.equal(await p.locator('.duel .btn').count(), 0); await layoutOk(p, 'duel-old');
+    await p.goto('about:blank'); await p.goto(full('2026-12-26')); assert.equal(await p.locator('.duel .bar').count(), 16); assert.equal(await p.locator('.duel .out').count(), 0); await layoutOk(p, 'duel-desk'); if (SHOTS) await p.screenshot({ path: root + 'tests/shots/duel-desk.png' });
+    assert.deepEqual(err, []);
   }),
   it('印章連點兩下只算一次', async () => {
     const p = await open(phone); await p.click('.go .btn'); await p.click('.dock .btn');
@@ -103,7 +130,7 @@ await Promise.all([
     await p.click('.stamp'); const b = await state(p); await p.reload(); await p.click('text=/繼續/'); assert.ok(await p.locator('.note').isVisible()); assert.deepEqual(await state(p), b);
   }),
   it('存檔壞掉不會當機', async () => {
-    for (const bad of ['{', 'null', '{"v":1,"q":3}', '{"v":0}', '[]']) { const p = await open(phone); await p.evaluate((x) => { localStorage.setItem('guoku_game', x); localStorage.setItem('guoku_ends', x); localStorage.setItem('guoku_opts', x); localStorage.setItem('guoku_daily', x); localStorage.setItem('guoku_days', x); }, bad); await p.reload(); assert.ok(await p.locator('.go .btn').first().isVisible()); await p.click('.go .btn'); assert.ok(await p.locator('.calendar').isVisible()); assert.deepEqual(p.errors, []); await p.context().close(); }
+    for (const bad of ['{', 'null', '{"v":1,"q":3}', '{"v":0}', '[]']) { const p = await open(phone); await p.evaluate((x) => { localStorage.setItem('guoku_game', x); localStorage.setItem('guoku_ends', x); localStorage.setItem('guoku_opts', x); localStorage.setItem('guoku_daily', x); localStorage.setItem('guoku_days', x); localStorage.setItem('guoku_vs', x); }, bad); await p.reload(); assert.ok(await p.locator('.go .btn').first().isVisible()); await p.click('.go .btn'); assert.ok(await p.locator('.calendar').isVisible()); assert.deepEqual(p.errors, []); await p.context().close(); }
   }),
   it('不能用儲存空間（無痕）時也能玩', async () => {
     const ctx = await browser.newContext(phone); await ctx.addInitScript(() => { Object.defineProperty(window, 'localStorage', { get() { throw new Error('不給用'); } }); }); const p = await ctx.newPage(); const err = []; p.on('pageerror', (e) => err.push(String(e)));

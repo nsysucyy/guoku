@@ -115,9 +115,10 @@ function home() {
   const old = S.loadGame(); const ends = S.loadEnds(); const seen = ENDINGS.filter((e) => ends[e.id]).length;
   const name = h('input', { id: 'name', maxlength: 8, value: opts.name, placeholder: '你的名字', autocomplete: 'off', 'aria-label': '你的名字，可以不填' });
   const keep = (fn) => () => { opts.name = name.value.trim(); S.saveOpts(opts); fn(); }; const start = keep(newRun);
-  const days = S.loadDays().length;
+  const days = S.loadDays().length; const dare = S.loadVs().find((f) => !mine(f.date)); // 朋友下的戰帖，還沒做的
   app.className = 'home'; app.dataset.day = D.today();
   app.replaceChildren(h('main.cover', {},
+    dare ? dareCard(dare, keep, name) : null,
     h('div.folder.red', {}, h('div.folder-tab', {}, '最速件'),
       h('article.paper.order', {},
         h('h1', {}, '國庫見底'),
@@ -130,33 +131,72 @@ function home() {
       old && !old.end ? btn(`繼續（${when(old.q)}）`, keep(() => resume(old)), 'primary') : null,
       btn(old && !old.end ? '重新上任' : '上任', old && !old.end ? () => confirmBox('要重新開始嗎？', '這一局的進度會不見。', '重新上任', start) : start, old && !old.end ? '' : 'primary'),
       h('button.link', { type: 'button', on: { click: openEnds } }, `看過的結局 ${seen}／${ENDINGS.length}`)),
-    rushCard(keep, days),
+    dare?.date === D.today() ? null : rushCard(keep, days),
     h('footer.foot', {}, h('p', {}, '四年約 20 分鐘。不用登入，進度存在這支裝置裡。'),
       h('p', {}, '人物、政黨和劇情都是虛構的；數字為了好玩調整過，不是真的預測。'),
       h('p', {}, h('a', { href: 'https://onlte.com/' }, 'onlte.com')))));
   scrollTo(0, 0);
 }
 // ── 今日急件：每天一局，大家拿到一樣的 ─────────────
+const begin = (date) => { g = D.newDaily(date); ui.opened = 0; ui.finalSeen = false; ui.pick = null; ui.deals = []; save(); route(); };
+const slip = (date, right, ...kids) => h('section.rush', { 'aria-label': '今日急件' }, h('div.rush-tab.kai', {}, '今日急件'),
+  h('div.rush-body', {}, h('div.rush-no', {}, h('span', {}, `${D.short(date)}　第 ${D.numberOf(date)} 號`), right), kids));
 function rushCard(keep, days) {
-  const date = D.today(); const x = S.loadDaily(); const now = x?.day.date === date; const late = x && !now && !x.end;
-  const day = late ? x.day.date : date; const m = D.messById(late || now ? x.day.mess : D.messOf(date).id);
-  const fresh = () => { g = D.newDaily(D.today()); ui.opened = 0; ui.finalSeen = false; ui.pick = null; ui.deals = []; save(); route(); };
-  const body = now && x.end ? [strip(D.squares(x)), h('p', {}, `你撐了 ${E.served(x)} 季，結局：${E.endingOf(x).name}。明天有新的一件。`), btn('看今天的號外', keep(() => resume(x)))]
-    : late ? [h('p', {}, `這件是 ${D.short(day)} 的，你做到${when(x.q)}。`), btn('把它做完', keep(() => resume(x)), 'primary'), btn('改接今天的', keep(fresh))]
+  const date = D.today(); const x = S.loadDaily(); const now = x?.day.date === date; const late = x && !now && !x.end; const rec = mine(date);
+  const day = late ? x.day.date : date;
+  const body = late ? [h('p', {}, `這件是 ${D.short(day)} 的，你做到${when(x.q)}。`), btn('把它做完', keep(() => resume(x)), 'primary'), rec ? null : btn('改接今天的', keep(() => begin(D.today())))]
+    : rec ? [strip(rec.sq), h('p', {}, `你撐了 ${rec.n} 季，結局：${E.endingById(rec.id)?.name}。明天有新的一件。`), duelBtns(date), now ? btn('看今天的號外', keep(() => resume(x))) : null]
       : now ? [h('p', {}, `你做到${when(x.q)}，離大選 ${E.QUARTERS - x.q} 季。`), btn('繼續收拾', keep(() => resume(x)), 'primary')]
-        : [h('p', {}, '前任走了，剩下兩年換你收拾。今天每個人拿到的公文都一樣，看誰撐得久。一天一次，約 10 分鐘。'), btn('接手', keep(fresh), 'primary')];
-  return h('section.rush', { 'aria-label': '今日急件' }, h('div.rush-tab.kai', {}, '今日急件'),
-    h('div.rush-body', {}, h('div.rush-no', {}, h('span', {}, `${D.short(day)}　第 ${D.numberOf(day)} 號`), days ? h('button.link', { type: 'button', on: { click: openDays } }, '我的紀錄') : null), h('h2.kai', {}, m.title), body));
+        : [h('p', {}, '前任走了，剩下兩年換你收拾。今天每個人拿到的公文都一樣，看誰撐得久。一天一次，約 10 分鐘。'), btn('接手', keep(() => begin(D.today())), 'primary')];
+  return slip(day, days ? h('button.link', { type: 'button', on: { click: openDays } }, '我的紀錄') : null, h('h2.kai', {}, D.messOf(day).title), body);
 }
+
+// ── 跟朋友比：成績在連結 # 後面，點開先存起來，做完同一件就能並排看 ──────
+const nameOf = (f) => f.name || '朋友';
+const mine = (date) => { const r = S.loadDays().find((x) => x.date === date); if (r?.m) return r; const x = S.loadDaily(); return x?.end && x.day.date === date ? D.card(x) : r; };
+const duelBtns = (date, cls = '') => { const me = mine(date); return me ? S.loadVs().filter((f) => f.date === date).map((f) => btn(`跟${nameOf(f)}比`, () => duel(me, f), cls)) : []; };
+function dareCard(f, keep, name) {
+  const x = S.loadDaily(); const busy = x && !x.end; const doing = busy && x.day.date === f.date; const who = nameOf(f);
+  const alias = h('input', { maxlength: 8, value: opts.name, placeholder: '可以不填', autocomplete: 'off', on: { input: () => { name.value = alias.value; } } });
+  const go = keep(() => (doing ? resume(x) : begin(f.date)));
+  return slip(f.date, h('button.link', { type: 'button', on: { click: () => { S.saveVs(S.loadVs().filter((v) => v.date !== f.date)); home(); } } }, '先不比'),
+    h('h2.kai', {}, f.n >= 8 ? `${who}撐滿了 8 季` : `${who}撐了 ${f.n} 季`),
+    h('p', {}, `前任院長突然走人，留下的爛攤子是「${D.messOf(f.date).title}」。剩兩年換你收拾，你們的開局一樣，看誰撐得久。約 10 分鐘，不用登入。`),
+    doing ? null : h('label.alias', {}, '你的名字', alias),
+    btn(doing ? `繼續收拾（${when(x.q)}）` : '接手', busy && !doing ? () => confirmBox('手上那件還沒做完', `${D.short(x.day.date)} 那件你做到${when(x.q)}。接了這件，那件就不能繼續了。`, '接這件', go) : go, 'primary'));
+}
+function duel(me, f) {
+  const who = nameOf(f); const v = D.judge(me, f, who); const good = (c) => E.endingById(c.id).good;
+  const side = (c, o, i, cls) => { const x = c.m?.[i]; const out = i === c.n - 1 && !good(c) ? h('span.out', {}, '下台') : null;
+    return h('td', { class: cls + (x !== undefined && !(o.m?.[i] >= x) ? ' hi' : '') }, x === undefined ? out : h('div.bar', { style: `--w:${x}%` }, h('b', {}, `${x}%`), out)); };
+  const row = (a, k, b) => h('tr', {}, h('td.l', {}, a), h('th', { scope: 'row' }, k), h('td.r', {}, b));
+  modal(`${D.short(f.date)} 的急件`, h('div.duel', {},
+    h('p.duel-say', { class: v.win > 0 ? 'win' : v.win < 0 ? 'lose' : '' }, v.say),
+    h('table', {}, h('thead', {}, h('tr', {}, h('th.l', { scope: 'col' }, '你'), h('td'), h('th.r', { scope: 'col' }, who))),
+      h('tbody', {}, row(`${me.n} 季`, '撐了', `${f.n} 季`), row(E.endingById(me.id).name, '結局', E.endingById(f.id).name), me.fund === undefined ? null : row(FMT.fund(me.fund), '國庫', FMT.fund(f.fund))),
+      me.m ? h('tbody.qs', {}, h('tr', {}, h('th', { colspan: 3, scope: 'colgroup' }, '每季結束時的民調')), Array.from({ length: Math.max(me.n, f.n) }, (_, i) => h('tr', { class: i % 4 ? '' : 'year' }, side(me, f, i, 'l'), h('th', { scope: 'row', 'aria-label': when(E.HALF + i) }, E.seasonName(E.HALF + i)), side(f, me, i, 'r')))) : null),
+    h('p', {}, me.m ? '深色是那一季比較高的人。' : '這一局是舊紀錄，沒有存每一季的民調，只能比最後的結果。'),
+    me.m ? btn(`把我的成績傳給${who}`, (ev) => send(dayText(me), ev.currentTarget, linkOf(me)), 'primary wide') : null));
+  say(v.say);
+}
+const linkOf = (c) => `${SITE}#vs=${D.pack(c, opts.name)}`;
+function arrive() { // 有人從成績連結進來
+  if (!location.hash.startsWith('#vs=')) return null;
+  const f = D.unpack(location.hash.slice(4)); history.replaceState(null, '', location.pathname);
+  if (!f) return () => modal('連結打不開', h('p', {}, '這個成績連結不完整。請朋友再傳一次，或直接玩今天的急件。'));
+  const me = mine(f.date);
+  if (D.sameCard(me, f)) return () => modal('這是你自己的成績', h('p', {}, '把連結傳給朋友，朋友做完同一件，就能跟你比每一季。'));
+  S.addVs(f);
+  if (me) return () => duel(me, f);
+  return app.className === 'home' || !app.className ? null : () => modal(`${nameOf(f)}的成績收到了`, h('p', {}, `先把手上這局做完。回首頁就看得到${nameOf(f)}的戰帖。`));
+}
+addEventListener('hashchange', () => { const show = arrive(); if (app.className === 'home') home(); show?.(); });
 const SQ = { up: ['▲', '漲', '🟩'], flat: ['＝', '差不多', '🟨'], down: ['▼', '跌', '🟥'], none: ['', '沒做到', '⬜'] };
 const strip = (sq) => h('div.strip', { role: 'img', 'aria-label': `每一季的民調：${sq.map((x) => SQ[x]?.[1] ?? '').join('、')}` }, sq.map((x) => h('i', { class: 'q-' + x }, SQ[x]?.[0] ?? '')));
 function openDays() {
-  modal('今日急件的紀錄', h('ul.ends.days', {}, S.loadDays().map((r) => h('li.got', {}, h('b', {}, `${D.short(r.date)}　撐了 ${r.n} 季`), strip(r.sq), h('span', {}, `${E.endingById(r.id)?.name ?? ''}，民調 ${FMT.mood(r.mood)}`)))));
+  modal('今日急件的紀錄', h('ul.ends.days', {}, S.loadDays().map((r) => h('li.got', {}, h('b', {}, `${D.short(r.date)}　撐了 ${r.n} 季`), strip(r.sq), h('span', {}, `${E.endingById(r.id)?.name ?? ''}，民調 ${FMT.mood(r.mood)}`), duelBtns(r.date)))));
 }
-function dayText() {
-  const s = nowStats(); const n = E.served(g); const { date, mess } = g.day;
-  return `國庫見底 今日急件 ${D.short(date)}\n前任留下：${D.messById(mess).title}\n我撐了 ${n} 季${n >= 8 ? '（做滿）' : ''}，結局：${E.endingOf(g).name}\n${D.squares(g).map((x) => SQ[x][2]).join('')}\n民調 ${FMT.mood(s.mood)}、國庫 ${FMT.fund(s.fund)}`;
-}
+const dayText = (c) => `國庫見底 今日急件 ${D.short(c.date)}\n前任留下：${D.messOf(c.date).title}\n我撐了 ${c.n} 季${c.n >= 8 ? '（做滿）' : ''}，結局：${E.endingById(c.id).name}\n${c.sq.map((x) => SQ[x][2]).join('')}\n點開連結，換你接手，做完可以跟我比：`;
 document.addEventListener('visibilitychange', () => { if (!document.hidden && app.className === 'home' && app.dataset.day !== D.today()) home(); }); // 隔天再打開，換成新的一件
 
 function newRun() {
@@ -328,7 +368,7 @@ function report() {
 function ending() {
   const e = E.endingOf(g); const first = !g.counted; const n = E.served(g); const day = g.day;
   const s = nowStats(); const st = baseOf();
-  if (first) { S.addEnd(e.id); g.counted = true; save(); if (day) S.addDay({ date: day.date, n, id: e.id, mood: Math.round(s.mood), sq: D.squares(g) }); }
+  if (first) { S.addEnd(e.id); g.counted = true; save(); if (day) S.addDay(D.card(g)); }
   const ends = S.loadEnds();
   const full = spanOf(n);
   const who = opts.name || '你';
@@ -342,14 +382,15 @@ function ending() {
         h('tbody', {}, KEYS.map((k) => { const d = s[k] - st[k]; return h('tr', {}, h('th', { scope: 'row' }, NAME[k]), h('td', {}, FMT[k](st[k])), h('td', { class: Math.abs(d) < 0.05 ? '' : d * goodDir(k) > 0 ? 'good' : 'bad' }, FMT[k](s[k]))); }))),
       g.history.length > 1 ? h('div.twocharts', {}, h('figure', {}, h('figcaption', {}, '民調'), line([st.mood, ...g.history.map((x) => x.mood)], { fmt: FMT.mood, label: '民調', from: 0 })), h('figure', {}, h('figcaption', {}, '國庫'), line([st.fund, ...g.history.map((x) => x.fund)], { fmt: FMT.fund, label: '國庫', from: 0 }))) : null,
       h('p.tip-line', {}, e.tip)),
-    day ? h('section.rush.done', { 'aria-label': '今日急件的成績' }, h('div.rush-tab.kai', {}, '今日急件'), h('div.rush-body', {}, h('div.rush-no', {}, h('span', {}, `${D.short(day.date)}　第 ${D.numberOf(day.date)} 號`)), h('h2.kai', {}, n >= 8 ? '8 季都撐完了' : `撐了 ${n} 季，還差 ${8 - n} 季`), strip(D.squares(g)),
-      h('p.legend', {}, h('span', {}, '一格一季'), h('span', {}, '▲ 民調漲'), h('span', {}, '＝ 差不多'), h('span', {}, '▼ 跌')), h('p', {}, `今天每個人拿到的公文都一樣，${n >= 8 ? '朋友也撐滿的話，就比最後的民調' : '看朋友撐了幾季'}。`), btn('傳成績給朋友', (ev) => send(dayText(), ev.currentTarget), 'primary'))) : null,
+    day ? slip(day.date, null, h('h2.kai', {}, n >= 8 ? '8 季都撐完了' : `撐了 ${n} 季，還差 ${8 - n} 季`), strip(D.squares(g)),
+      h('p.legend', {}, h('span', {}, '一格一季'), h('span', {}, '▲ 民調漲'), h('span', {}, '＝ 差不多'), h('span', {}, '▼ 跌')),
+      duelBtns(day.date, 'primary'), h('p', {}, '朋友點開你的連結，做完同一件，就能跟你比每一季。'), btn('傳成績給朋友', (ev) => send(dayText(D.card(g)), ev.currentTarget, linkOf(D.card(g))), S.loadVs().some((f) => f.date === day.date) ? '' : 'primary')) : null,
     h('div.go', {}, btn('存成號外圖片', () => openExtra(e, full, s, st), 'primary'), day ? btn('當滿四年的院長', () => { g = null; home(); }) : btn('再當一次', () => { S.clearGame(); newRun(); }), day ? null : btn('用文字分享成績', (ev) => share(e, full, s, ev.currentTarget)), h('button.link', { type: 'button', on: { click: openEnds } }, `看過的結局 ${ENDINGS.filter((x) => ends[x.id]).length}／${ENDINGS.length}`), h('button.link', { type: 'button', on: { click: () => { if (!day) S.clearGame(); g = null; home(); } } }, '回首頁'))));
   scrollTo(0, 0); say(`${e.name}。${e.text}`);
 }
-const share = (e, full, s, b) => send( `我當了${full}的行政院長。\n結局：${e.name}\n國庫 ${FMT.fund(s.fund)}、民調 ${FMT.mood(s.mood)}、立院 ${FMT.votes(s.votes)}`, b);
-async function send(text, b) {
-  const url = 'https://treasury.onlte.com/';
+const SITE = 'https://treasury.onlte.com/';
+const share = (e, full, s, b) => send(`我當了${full}的行政院長。\n結局：${e.name}\n國庫 ${FMT.fund(s.fund)}、民調 ${FMT.mood(s.mood)}、立院 ${FMT.votes(s.votes)}`, b);
+async function send(text, b, url = SITE) {
   try { if (navigator.share) { await navigator.share({ title: '國庫見底', text, url }); return; } } catch (err) { if (err?.name === 'AbortError') return; }
   try { await navigator.clipboard.writeText(`${text}\n${url}`); b.textContent = '已複製，可以貼給朋友'; } catch { b.textContent = '這個瀏覽器不能複製，請截圖'; }
 }
@@ -415,4 +456,4 @@ addEventListener('keydown', (e) => { // 電腦：按 1、2、3 蓋章
   if (e.altKey || e.ctrlKey || e.metaKey || e.target.tagName === 'INPUT' || document.querySelector('dialog[open]')) return;
   const b = app.querySelectorAll('.stamp')[+e.key - 1]; if (b && !b.disabled) b.click();
 });
-home();
+const greet = arrive(); home(); greet?.();
