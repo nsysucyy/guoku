@@ -1,47 +1,48 @@
 # 國庫見底
 
-`treasury.onlte.com`：當四年台灣行政院長的網頁遊戲。每季批 4 份公文、推 1 個案子、喬到立法院 57 票，撐過 16 季到大選。
-手機為主，不用登入，進度存在玩家自己的瀏覽器。
+當四年台灣行政院長：每季批四份公文、推一個案子，喬到立法院過半的 57 票。國庫不能空、物價不能飛，撐過 16 季到大選。
 
-靈感來自市售遊戲《Boom and Bust: A Minister's Dilemma》的題材。**名稱、國家、文字、圖、數值都是自己做的，不要搬原作的東西進來。**
+**[treasury.onlte.com](https://treasury.onlte.com)**：免費，不用登入，手機和電腦都能玩。
 
-## 檔案
-| 檔案 | 做什麼 |
-|---|---|
-| `src/engine.js` | 規則：經濟、立院票數、央行、結局。不碰畫面、不用時間和亂數函式，同一個種子＋同樣選擇＝同樣結果 |
-| `src/docs/*.js` | 公文（錢、民生、政治、後來找上門的），寫法看 `src/docs/h.js` |
-| `src/bills.js`、`news.js`、`endings.js` | 法案、外來新聞、結局 |
-| `src/ui.js`、`style.css` | 畫面。`seats.js` 席次圖、`chart.js` 折線、`sound.js` 音效、`store.js` 存檔 |
-| `src/extra.js`、`photo.js` | 結局存成「國庫日報」號外圖片（1080×1350）：版面、新聞照片。圖在玩家手機上畫，不傳出去 |
-| `src/daily.js`、`messes.js` | 今日急件：每天一局（台灣時間換日），從第 3 年春天接手前任的爛攤子做 8 季。開局和籤都由日期算出來，不用伺服器 |
-| `server.py` | 靜態伺服器（開機時讀進記憶體，不記錄訪客） |
+<p>
+  <img src="docs/img/home.webp" width="32%" alt="首頁：一份最速件，任命你當行政院長">
+  <img src="docs/img/doc.webp" width="32%" alt="一份公文：台鐵說連假不加班，下面三個章可以蓋">
+  <img src="docs/img/vote.webp" width="32%" alt="立法院表決：席次圖和三讀通過的章">
+</p>
 
-## 改內容
-- 加公文：照樣寫一份就會被抽到。`season` 0 春 1 夏 2 秋 3 冬、`from` 第幾季以後、`at` 固定第幾季、`when` 看數字、`follow` 只由別的公文帶出來。
-- 公文上寫的金額要跟 `fx.fund` 一致（單位億元）。
-- 加了字要重跑 `python3 tools/font.py`（要先下載原始字型，網址在檔頭），部署時會檢查缺字。
-- **不寫真實人名、政黨、民間公司**（測試有黑名單）；每個選項都要有好有壞；不碰統獨、死刑這類題目。
-- 加結局：`endings.js` 除了畫面文字，還要有 `cut`（標題分兩行）、`news`、`photo`，並在 `photo.js` 畫一張照片。畫完跑 `node tools/extra-sheet.mjs`，12 張一起看。
-- 號外圖片用 data 網址給人長按儲存（通訊軟體裡的瀏覽器只吃這種），下載用 blob 網址；CSP 不准 `fetch`，不要用它轉檔。
-- 改了數值跑 `node tools/bots.mjs`，看試玩機器人的過關率。門檻在 `tests/balance.test.mjs`：
-  全准／全駁回過不了關、亂按約 5%、新手約四成、認真玩約八成做滿，六成連任。
-- 加爛攤子：寫在 `messes.js`，跑 `node tools/bots.mjs 400 daily` 看難度，門檻在 `tests/daily.test.mjs`。加了之後，以後每天輪到哪一種會跟著變（已經玩完的紀錄不受影響），**當天已經有人在玩，晚上換日後再部署比較公平**。
-- 跟朋友比：成績打包在連結的 `#vs=` 後面（`daily.js` 的 `pack`／`unpack`），不會傳到網站，讀完就從網址列拿掉。朋友沒做過那一件時首頁最上面出現戰帖（過去的日子也能補做），做過就直接並排比。**誰都改得了連結裡的數字，只拿來跟朋友玩，不要做成排行榜。** 改欄位時第一個數字（版本）要加一，舊連結要還能讀或講清楚打不開。
-- 抽籤用 `roll(g, 事情的名字)`，由種子＋季＋名字算，不是一條亂數接一條。不要改回共用的亂數：那樣兩個人選得不一樣，後面的公文就全部不同，沒辦法比。
-- 存檔格式不相容時把 `engine.js` 的 `VERSION` 加一，舊存檔會自動清掉。
+## 特色
 
-## 測試和部署
+- **每個選項都有好有壞**，代價直接寫在章旁邊。
+- **12 種結局**，可以存成一張「國庫日報」號外圖片。
+- **今日急件**：每天一局，大家抽到一樣的公文，可以傳連結跟朋友並排比。
+- 進度只存在玩家自己的瀏覽器，網站不記錄訪客。
+
+人物、政黨和公司都是虛構的。題材的靈感來自《Boom and Bust: A Minister's Dilemma》；名稱、文字、圖、數值都是自己做的，跟原作沒有關係。
+
+## 自己跑一份
+
+需要 Node 18 以上和 Python 3：
+
+```bash
+npm ci
+node tools/build.mjs
+python3 server.py
 ```
+
+打開 <http://127.0.0.1:8015>。打包好的 `dist/` 是純靜態網頁，放到任何網頁空間都能跑。
+
+## 測試
+
+```bash
 npm test                       # 規則、內容、平衡
-node tools/build.mjs           # 打包到 dist/（另外產生單一檔案 dist-single/）
-node tests/play.mjs --shots    # 用瀏覽器玩完整局，截圖在 tests/shots/
-./deploy.sh                    # 測試 → 打包 → 上 NUC，起不來自動換回；有沒 commit 的改動會停下來
+node tests/play.mjs            # 用瀏覽器玩完整局（需要 Playwright，先打包）
+python3 tools/font.py --check  # 字型有沒有缺字（需要 fonttools、brotli）
 ```
-NUC：`/opt/guoku/current` → `releases/<時間>-<commit 前 7 碼>`（例如 `20261225-144608-335e6db`，留 5 版），`guoku.service`，port 8015，只收路由器連線。沒有資料要備份。
 
-## 以後要做
-- 雙人版（使用者 2026-12-25 指定往後排）：兩邊給同一個種子就會抽到大多相同的公文（實測約九成），可以一人執政、一人在野。
-- 排行榜、換手機接著玩（要登入）。
+## 想改東西
+
+加公文、加結局、調難度怎麼做，還有檔案分工：[`docs/development.md`](docs/development.md)
 
 ## 授權
+
 程式碼和內容是 MIT（`LICENSE`）。字型芫荽 Iansui 是 SIL OFL 1.1（`src/static/font-license.txt`）。
