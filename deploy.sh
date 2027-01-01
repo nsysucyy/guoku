@@ -3,13 +3,17 @@
 # 要先能 ssh nucroot（見 on4g-infra 的 CLAUDE.md「登入流程」）。
 set -euo pipefail
 cd "$(dirname "$0")"
+# 版本名稱帶著 commit，所以線上內容一定要跟 commit 一樣
+dirty="$(git status --porcelain)"
+[ -z "$dirty" ] || { printf '還有沒 commit 的改動，不部署（版本名稱上的 commit 會跟實際內容對不起來）。先 commit 或收掉這些：\n%s\n' "$dirty"; exit 1; }
+commit="$(git rev-parse HEAD)"
 python3 tools/font.py --check
 node tools/build.mjs
 # 兩組測試互不相干，同時跑
 node tests/play.mjs & play=$!
 npm test >/tmp/guoku-test.log 2>&1 || { grep -E '^not ok|error:' /tmp/guoku-test.log; wait $play || true; echo '測試沒過，不部署'; exit 1; }
 wait $play || { echo '瀏覽器試玩沒過，不部署'; exit 1; }
-ver="$(date +%Y%m%d-%H%M%S)"
+ver="$(date +%Y%m%d-%H%M%S)-${commit:0:7}"
 tar czf - dist server.py guoku.service | ssh nucroot "set -e
 mkdir -p /opt/guoku/releases/$ver && tar xzf - -C /opt/guoku/releases/$ver && chown -R root:root /opt/guoku/releases/$ver && chmod -R a+rX /opt/guoku
 old=\$(readlink /opt/guoku/current || true)

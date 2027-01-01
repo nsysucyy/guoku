@@ -35,9 +35,9 @@
 npm test                       # 規則、內容、平衡
 node tools/build.mjs           # 打包到 dist/（另外產生單一檔案 dist-single/）
 node tests/play.mjs --shots    # 用瀏覽器玩完整局，截圖在 tests/shots/
-./deploy.sh                    # 測試 → 打包 → 上 NUC，起不來自動換回
+./deploy.sh                    # 測試 → 打包 → 上 NUC，起不來自動換回；有沒 commit 的改動會停下來
 ```
-NUC：`/opt/guoku/current` → `releases/<時間>`（留 5 版），`guoku.service`，port 8015，只收路由器連線。沒有資料要備份。
+NUC：`/opt/guoku/current` → `releases/<時間>-<commit 前 7 碼>`（例如 `20261225-144608-335e6db`，留 5 版），`guoku.service`，port 8015，只收路由器連線。沒有資料要備份。
 
 ## 以後要做
 - 雙人版（使用者 2026-12-25 指定往後排）：兩邊給同一個種子就會抽到大多相同的公文（實測約九成），可以一人執政、一人在野。
